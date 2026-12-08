@@ -1,8 +1,8 @@
 # ==============================================================================
-# 專案名稱：TXO 週選擇權兩層實戰戰情室 — GitHub Actions 17:30 全自動日更與發布
+# 專案名稱：TXO 週選擇權兩層實戰戰情室 — 方案 A 全獨立 17:30 日更與發布
 # 檔案名稱：.github/workflows/taifex_pipeline.yml
-# 目的用途：週一至週五台灣時間 17:30 自動抓取期交所 7 大報表、更新 10 組
-#           CleanMaster 與 live_data.json，備份回 Google Drive 並發布 GitHub Pages。
+# 目的用途：週一至週五台灣時間 17:30 自動抓取期交所 7 大報表、增量更新倉庫內
+#           10 組 .parquet 與 live_data.json，並自動發布至 GitHub Pages。
 # ==============================================================================
 
 name: TXO WarRoom Daily Pipeline
@@ -38,11 +38,6 @@ jobs:
       TAIFEX_MASTER_DIR: data/TAIFEX
       TAIFEX_RAW_DIR: data/TAIFEX/Raw_TAIFEX
       LIVE_JSON_PATH: live_data.json
-      GDRIVE_TAIFEX_FOLDER_ID: ${{ secrets.GDRIVE_TAIFEX_FOLDER_ID }}
-      GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.GDRIVE_OAUTH_CLIENT_ID }}
-      GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.GDRIVE_OAUTH_CLIENT_SECRET }}
-      GDRIVE_OAUTH_REFRESH_TOKEN: ${{ secrets.GDRIVE_OAUTH_REFRESH_TOKEN }}
-      GDRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_JSON }}
       DRY_RUN: 'false'
 
     steps:
@@ -58,29 +53,23 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Pull CleanMaster parquets from Google Drive
-        run: python scripts/sync_to_gdrive.py pull
-
       - name: Step 1 - Crawl TAIFEX 7 datasets (Auto catch-up)
         env:
           TARGET_DATE: ${{ github.event.inputs.target_date || '' }}
         run: python scripts/step1_crawl.py
 
-      - name: Step 2 - Update 10 CleanMaster parquets (2026/2027 split)
+      - name: Step 2 - Update CleanMaster parquets (2026/2027 split)
         run: python scripts/step2_clean_master.py
 
       - name: Step 3 - Update live_data.json
         run: python scripts/step3_update_live_json.py
 
-      - name: Push updated parquets & live_data.json to Google Drive
-        run: python scripts/sync_to_gdrive.py push
-
-      - name: Commit updated live_data.json to repo
+      - name: Commit updated live_data.json & CleanMaster parquets
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add live_data.json
-          git diff --staged --quiet || git commit -m "chore: auto-update live_data.json"
+          git add live_data.json data/TAIFEX/*_CleanMaster.parquet
+          git diff --staged --quiet || git commit -m "chore: auto-update live_data.json and CleanMasters"
           git push
 
       - name: Prepare GitHub Pages site bundle
