@@ -58,7 +58,7 @@ def load_multi_year_parquets(patterns: List[str]) -> pd.DataFrame:
 
 
 # ==============================================================================
-# 2. Black-76 選擇權定價與 IV / Delta 反推（純標準 math，免依賴 scipy）
+# 2. Black-76 選擇權定價與 IV / Delta 反推
 # ==============================================================================
 def norm_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
@@ -94,7 +94,7 @@ def implied_vol_bs76(px: float, F: float, K: float, T: float, is_call: bool) -> 
 
 
 # ==============================================================================
-# 3. 期交所合約到期日與結算週期解析（支援跨年與月/季結算判定）
+# 3. 期交所合約到期日與結算週期解析
 # ==============================================================================
 def nth_weekday_of_month(year: int, month: int, weekday: int, n: int) -> dt.date:
     d = dt.date(year, month, 1)
@@ -121,13 +121,10 @@ def contract_nominal_expiry(code: str) -> Optional[dt.date]:
 
 
 def classify_contracts_for_day(opt_day_df: pd.DataFrame, trade_date_iso: str, acct: str) -> Tuple[str, str, str, dt.date, str]:
-    """回傳 (curr, next, near, expiry_date, exp_tag)。"""
     t_dt = dt.date.fromisoformat(trade_date_iso)
-    codes = sorted(opt_day_df["到期月份(週別)"].astype(str).str.strip().unique())
+    codes = sorted(opt_day_df["c_contract"].unique())
 
-    monthlies = []
-    wed_list = []
-    fri_list = []
+    monthlies, wed_list, fri_list = [], [], []
     for c in codes:
         exp = contract_nominal_expiry(c)
         if not exp or exp < t_dt:
@@ -151,7 +148,6 @@ def classify_contracts_for_day(opt_day_df: pd.DataFrame, trade_date_iso: str, ac
         curr_exp, curr = fri_list[0]
         next_c = fri_list[1][1] if len(fri_list) > 1 else curr
 
-    # near 為當下或次一個月選契約（若 curr 已為當月結算當日之月選，near 往次月推進）
     near = monthlies[0][1] if monthlies else curr
     if re.fullmatch(r"\d{6}", curr) and curr == near and t_dt == curr_exp and len(monthlies) > 1:
         near = monthlies[1][1]
@@ -166,9 +162,8 @@ def classify_contracts_for_day(opt_day_df: pd.DataFrame, trade_date_iso: str, ac
 def is_cycle_monthly_overlap(trade_date_iso: str, expiry_dt: dt.date, curr_code: str, acct: str) -> bool:
     if acct == "WED":
         return bool(re.fullmatch(r"\d{6}", curr_code))
-    # FRI 若該週（週一至週五）包含當月第三個週三，視為月結週空手
     t_dt = dt.date.fromisoformat(trade_date_iso)
-    mon_dt = expiry_dt - dt.timedelta(days=(expiry_dt.weekday()))
+    mon_dt = expiry_dt - dt.timedelta(days=expiry_dt.weekday())
     for chk_dt in (mon_dt + dt.timedelta(days=i) for i in range(5)):
         if chk_dt == third_wednesday(chk_dt.year, chk_dt.month):
             return True
@@ -177,7 +172,6 @@ def is_cycle_monthly_overlap(trade_date_iso: str, expiry_dt: dt.date, curr_code:
 
 
 def is_holiday_shifted_fri(cycle_dates: List[str], expiry_dt: dt.date) -> bool:
-    # 若週五非正常週五（或週一至週五交易天數 <= 3 且非正常單週節奏），判定連假順延週
     if expiry_dt.weekday() != 4:
         return True
     if len(cycle_dates) <= 3 and expiry_dt == dt.date.fromisoformat(cycle_dates[-1]):
@@ -200,7 +194,6 @@ def eval_signal(
     monthly_skip: bool,
     holiday_shifted: bool,
 ) -> Tuple[str, str, str, str]:
-    """回傳 (tier_raw, tier, dir, label)。"""
     if monthly_skip:
         return "SKIP_EXP", "MONTHLY_SKIP", "NONE", "月結空手・強制避開"
 
@@ -213,7 +206,6 @@ def eval_signal(
             return "TIER2", "TIER2", "CALL", "標準達標・BUY CALL #2"
         return "WAIT", "WAIT", "NONE", "空手觀望・未達門檻"
 
-    # FRI 方案 B
     if fbuy > 8.5 and (tmf_net > 30000 or tmf_2d > 12000):
         if holiday_shifted:
             return "SKIP_HOLIDAY", "WAIT", "NONE", "偏空濾網・連假順延週"
@@ -236,7 +228,6 @@ def sim_15w_pnl(direction: str, n1: Optional[float], exit_px: float, max_mult: f
     if lots <= 0:
         return 0, 0.0, "權利金過高"
 
-    # 分批停利模擬（3x 40%, 4x 30%, 5x/6x 30%）
     tail_m = 6.0 if (acct == "WED" and direction == "PUT") else 5.0
     q1 = round(lots * 0.4)
     q2 = round(lots * 0.3)
@@ -293,7 +284,6 @@ def run_step3() -> int:
     latest_iso = live.get("meta", {}).get("latest_date", "") or live["WED"]["days"][-1]["d"]
     print(f"=== Step 3 增量運算啟動 | live_data.json 目前最新日: {latest_iso} ===", flush=True)
 
-    # 讀取 2026 / 2027 全年 CleanMaster .parquet
     tx_p = load_multi_year_parquets(["TX每日交易行情*_CleanMaster.parquet"])
     mtx_p = load_multi_year_parquets(["MTX每日交易行情*_CleanMaster.parquet"])
     mtx_i = load_multi_year_parquets(["MTX三大法人交易*_CleanMaster.parquet"])
@@ -309,18 +299,17 @@ def run_step3() -> int:
     ]:
         if df.empty:
             raise RuntimeError("缺少核心 CleanMaster .parquet，無法執行 Step 3！")
-        df["_iso"] = df[col].map(to_iso)
+        df["c_iso"] = df[col].map(to_iso)
 
     if not opt_ah.empty:
-        opt_ah["_iso"] = opt_ah["交易日期"].map(to_iso)
-        opt_ah["_k"] = clean_num(opt_ah["履約價"]).round().astype("Int64")
-        opt_ah["_vol"] = clean_num(opt_ah["成交量"]).fillna(0).astype(int)
-        opt_ah["_contract"] = opt_ah["到期月份(週別)"].astype(str).str.strip()
-        opt_ah["_cp"] = opt_ah["買賣權"].astype(str).str.strip()
+        opt_ah["c_iso"] = opt_ah["交易日期"].map(to_iso)
+        opt_ah["c_k"] = clean_num(opt_ah["履約價"]).round().astype("Int64")
+        opt_ah["c_vol"] = clean_num(opt_ah["成交量"]).fillna(0).astype(int)
+        opt_ah["c_contract"] = opt_ah["到期月份(週別)"].astype(str).str.strip()
+        opt_ah["c_cp"] = opt_ah["買賣權"].astype(str).str.strip()
 
-    # 找出四個核心表都有資料的全新交易日
     valid_dates = (
-        set(tx_p["_iso"]) & set(tmf_i["_iso"]) & set(opt_reg["_iso"]) & set(opt_inst["_iso"])
+        set(tx_p["c_iso"]) & set(tmf_i["c_iso"]) & set(opt_reg["c_iso"]) & set(opt_inst["c_iso"])
     )
     all_dates = sorted([d for d in valid_dates if d])
     new_dates = [d for d in all_dates if d > latest_iso]
@@ -331,28 +320,23 @@ def run_step3() -> int:
 
     print(f"  偵測到待追加新交易日 ({len(new_dates)} 日): {new_dates}", flush=True)
 
-    # 先清理數值欄位
     for df in (tx_p, mtx_p, opt_reg):
         for c in ["開盤價", "最高價", "最低價", "收盤價", "結算價", "成交量", "未沖銷契約數", "履約價"]:
             if c in df.columns:
                 df[c] = clean_num(df[c])
 
-    # 預建夜盤成交量索引（只索引最近需要日期以節省記憶體）
     ah_lookup: Dict[Tuple[str, str, int, str], int] = {}
     if not opt_ah.empty:
-        need_dates = set(new_dates)
-        sub_ah = opt_ah[opt_ah["_iso"].isin(need_dates)]
-        for r in sub_ah.itertuples(index=False):
-            if pd.notna(r._k):
-                ah_lookup[(r._iso, r._contract, int(r._k), r._cp)] = int(r._vol)
+        sub_ah = opt_ah[opt_ah["c_iso"].isin(set(new_dates))]
+        for r in sub_ah[["c_iso", "c_contract", "c_k", "c_cp", "c_vol"]].itertuples(index=False):
+            if pd.notna(r.c_k):
+                ah_lookup[(r.c_iso, r.c_contract, int(r.c_k), r.c_cp)] = int(r.c_vol)
 
-    # 逐日運算並追加至 WED 與 FRI
     for d_iso in new_dates:
         dt_obj = dt.date.fromisoformat(d_iso)
         wd_str = WD_ZH[dt_obj.weekday()]
 
-        # 1. 台指期 TX 日盤主合約（近月、有結算價且成交量最大）
-        sub_tx = tx_p[(tx_p["_iso"] == d_iso) & (tx_p["結算價"].notna())].copy()
+        sub_tx = tx_p[(tx_p["c_iso"] == d_iso) & (tx_p["結算價"].notna())].copy()
         sub_tx = sub_tx[~sub_tx["到期月份(週別)"].astype(str).str.contains("/", na=False)]
         if sub_tx.empty:
             print(f"  [略過] {d_iso} 查無 TX 日盤列", flush=True)
@@ -366,25 +350,23 @@ def run_step3() -> int:
         chg_pts = round(fut_c - prev_c, 1)
         chg_pct = round((chg_pts / prev_c * 100.0) if prev_c else 0.0, 2)
 
-        # 2. TMF / MTX 散戶淨額 & MTX_R%
-        sub_tmf_i = tmf_i[tmf_i["_iso"] == d_iso]
+        sub_tmf_i = tmf_i[tmf_i["c_iso"] == d_iso]
         tmf_inst_sum = int(round(clean_num(sub_tmf_i["多空未平倉口數淨額"]).fillna(0).sum()))
         tmf_net = -tmf_inst_sum
 
         prev_days_wed = live["WED"]["days"]
         tmf_2d = tmf_net - int(prev_days_wed[-2]["d_tmf"]) if len(prev_days_wed) >= 2 else 0
 
-        sub_mtx_i = mtx_i[mtx_i["_iso"] == d_iso]
+        sub_mtx_i = mtx_i[mtx_i["c_iso"] == d_iso]
         mtx_inst_sum = int(round(clean_num(sub_mtx_i["多空未平倉口數淨額"]).fillna(0).sum()))
         mtx_net = -mtx_inst_sum
-        sub_mtx_p = mtx_p[mtx_p["_iso"] == d_iso]
+        sub_mtx_p = mtx_p[mtx_p["c_iso"] == d_iso]
         if "交易時段" in sub_mtx_p.columns:
             sub_mtx_p = sub_mtx_p[sub_mtx_p["交易時段"].astype(str).str.strip() == "一般"]
         mtx_tot_oi = float(sub_mtx_p["未沖銷契約數"].fillna(0).sum())
         mtx_r_pct = (mtx_net / mtx_tot_oi * 100.0) if mtx_tot_oi > 0 else 0.0
 
-        # 3. 外資選擇權籌碼
-        sub_oi_inst = opt_inst[opt_inst["_iso"] == d_iso].copy()
+        sub_oi_inst = opt_inst[opt_inst["c_iso"] == d_iso].copy()
         sub_oi_inst["身份別"] = sub_oi_inst["身份別"].astype(str).str.strip()
         sub_oi_inst["買賣權別"] = sub_oi_inst["買賣權別"].astype(str).str.strip()
         f_rows = sub_oi_inst[sub_oi_inst["身份別"].str.contains("外資", na=False)]
@@ -400,36 +382,35 @@ def run_step3() -> int:
         f_p_net_oi_k = float(clean_num(f_put["未平倉契約金額買賣淨額(千元)"]).fillna(0).sum())
         foi = int(round(f_c_net_oi_k - f_p_net_oi_k))
 
-        # 4. PCR
-        sub_pcr = pcr_df[pcr_df["_iso"] == d_iso]
+        sub_pcr = pcr_df[pcr_df["c_iso"] == d_iso]
         pcr_oi = round(float(clean_num(sub_pcr["買賣權未平倉量比率%"]).iloc[-1]), 1) if not sub_pcr.empty else 0.0
 
-        # 5. TXO 日盤資料與前一日對照（算 ΔOI）
-        sub_opt = opt_reg[opt_reg["_iso"] == d_iso].copy()
-        sub_opt["_contract"] = sub_opt["到期月份(週別)"].astype(str).str.strip()
-        sub_opt["_cp"] = sub_opt["買賣權"].astype(str).str.strip()
-        sub_opt["_k"] = sub_opt["履約價"].round().astype("Int64")
+        sub_opt = opt_reg[opt_reg["c_iso"] == d_iso].copy()
+        sub_opt["c_contract"] = sub_opt["到期月份(週別)"].astype(str).str.strip()
+        sub_opt["c_cp"] = sub_opt["買賣權"].astype(str).str.strip()
+        sub_opt["c_k"] = sub_opt["履約價"].round().astype("Int64")
+        sub_opt["c_oi"] = sub_opt["未沖銷契約數"].fillna(0).astype(int)
+        sub_opt["c_vol"] = sub_opt["成交量"].fillna(0).astype(int)
 
         prev_dates = [d for d in all_dates if d < d_iso]
         prev_d = prev_dates[-1] if prev_dates else None
         prev_oi_map: Dict[Tuple[str, int, str], int] = {}
         if prev_d:
-            sub_prev_opt = opt_reg[opt_reg["_iso"] == prev_d].copy()
-            sub_prev_opt["_contract"] = sub_prev_opt["到期月份(週別)"].astype(str).str.strip()
-            sub_prev_opt["_cp"] = sub_prev_opt["買賣權"].astype(str).str.strip()
-            sub_prev_opt["_k"] = sub_prev_opt["履約價"].round().astype("Int64")
-            for r in sub_prev_opt.itertuples(index=False):
-                if pd.notna(r._k):
-                    prev_oi_map[(r._contract, int(r._k), r._cp)] = int(r.未沖銷契約數 or 0)
+            sub_prev_opt = opt_reg[opt_reg["c_iso"] == prev_d].copy()
+            sub_prev_opt["c_contract"] = sub_prev_opt["到期月份(週別)"].astype(str).str.strip()
+            sub_prev_opt["c_cp"] = sub_prev_opt["買賣權"].astype(str).str.strip()
+            sub_prev_opt["c_k"] = sub_prev_opt["履約價"].round().astype("Int64")
+            sub_prev_opt["c_oi"] = sub_prev_opt["未沖銷契約數"].fillna(0).astype(int)
+            for r in sub_prev_opt[["c_contract", "c_k", "c_cp", "c_oi"]].itertuples(index=False):
+                if pd.notna(r.c_k):
+                    prev_oi_map[(r.c_contract, int(r.c_k), r.c_cp)] = int(r.c_oi)
 
-        # 分別更新 WED 與 FRI 兩個專戶
         for acct in ("WED", "FRI"):
             acct_obj = live[acct]
             curr_c, next_c, near_c, exp_dt, exp_tag = classify_contracts_for_day(sub_opt, d_iso, acct)
             dte = max(0, (exp_dt - dt_obj).days)
             T_bs = max(dte, 0.25) / 365.0
 
-            # 判斷週期 cid（沿用上一筆同 expiry，否則推進下一週；跨年歸 W01）
             last_cyc = acct_obj["cycles"][-1]
             last_day = acct_obj["days"][-1]
             last_exp = contract_nominal_expiry(last_day["curr"])
@@ -456,38 +437,36 @@ def run_step3() -> int:
             cur_cyc = acct_obj["cycles"][-1]
             cyc_days_existing = [x for x in acct_obj["days"] if x["cid"] == cid]
 
-            # 週期區間高低點
             all_lo = [x["lo"] for x in cyc_days_existing] + [fut_l]
             all_hi = [x["hi"] for x in cyc_days_existing] + [fut_h]
-            cyc_lo = min(all_lo)
-            cyc_hi = max(all_hi)
+            cyc_lo, cyc_hi = min(all_lo), max(all_hi)
             wk_pts = int(round(cyc_hi - cyc_lo))
             wk_pct = round((wk_pts / cyc_lo * 100.0) if cyc_lo else 0.0, 2)
 
-            # 建構當週 curr 合約履約價資料表與候選 #1~#3
-            cur_opt = sub_opt[sub_opt["_contract"] == curr_c].copy()
-            cur_opt["_px"] = np.where(cur_opt["收盤價"].notna() & (cur_opt["收盤價"] > 0), cur_opt["收盤價"], cur_opt["結算價"])
+            cur_opt = sub_opt[sub_opt["c_contract"] == curr_c].copy()
+            cur_opt["c_px"] = np.where(
+                cur_opt["收盤價"].notna() & (cur_opt["收盤價"] > 0), cur_opt["收盤價"], cur_opt["結算價"]
+            )
 
-            # ATM IV
-            strikes_avail = sorted([int(k) for k in cur_opt["_k"].dropna().unique()])
+            strikes_avail = sorted([int(k) for k in cur_opt["c_k"].dropna().unique()])
             atm_k = min(strikes_avail, key=lambda x: abs(x - fut_c)) if strikes_avail else round(fut_c / 50) * 50
-            atm_c_row = cur_opt[(cur_opt["_k"] == atm_k) & (cur_opt["_cp"] == "買權")]
-            atm_p_row = cur_opt[(cur_opt["_k"] == atm_k) & (cur_opt["買賣權"] == "賣權")]
+            atm_c_row = cur_opt[(cur_opt["c_k"] == atm_k) & (cur_opt["c_cp"] == "買權")]
+            atm_p_row = cur_opt[(cur_opt["c_k"] == atm_k) & (cur_opt["c_cp"] == "賣權")]
             iv_samples = []
             for r_df, is_c in ((atm_c_row, True), (atm_p_row, False)):
-                if not r_df.empty and pd.notna(r_df["_px"].iloc[0]):
-                    v = implied_vol_bs76(float(r_df["_px"].iloc[0]), fut_c, atm_k, T_bs, is_c)
+                if not r_df.empty and pd.notna(r_df["c_px"].iloc[0]):
+                    v = implied_vol_bs76(float(r_df["c_px"].iloc[0]), fut_c, atm_k, T_bs, is_c)
                     if v:
                         iv_samples.append(v)
             atm_iv = float(np.mean(iv_samples)) if iv_samples else 0.25
             atm_iv_pct = round(atm_iv * 100.0, 1)
             reg_str = "事件擴張期" if atm_iv >= 0.28 else ("低檔壓縮期" if atm_iv < 0.18 else "常態波動期")
 
-            # 3 層 OI 牆與日增減
             oi_lookup: Dict[Tuple[str, int, str], int] = {}
-            for r in sub_opt[sub_opt["_contract"].isin({curr_c, next_c, near_c})].itertuples(index=False):
-                if pd.notna(r._k):
-                    oi_lookup[(r._contract, int(r._k), r._cp)] = int(r.未沖銷契約數 or 0)
+            sub_wall = sub_opt[sub_opt["c_contract"].isin({curr_c, next_c, near_c})]
+            for r in sub_wall[["c_contract", "c_k", "c_cp", "c_oi"]].itertuples(index=False):
+                if pd.notna(r.c_k):
+                    oi_lookup[(r.c_contract, int(r.c_k), r.c_cp)] = int(r.c_oi)
 
             ks_wall = sorted(set(k for (_, k, _) in oi_lookup.keys()))
             cc, nc, rc, cp_a, np_a, rp_a = [], [], [], [], [], []
@@ -514,19 +493,17 @@ def run_step3() -> int:
                 "cp": cp_a, "np": np_a, "rp": rp_a, "dcp": dcp, "dnp": dnp, "drp": drp,
             }
 
-            # 候選價 #1~#3（Call <= fut*1.02 往下, Put >= fut*0.975 往上）
-            call_thr = fut_c * 1.02
-            put_thr = fut_c * 0.975
-            c_rows = cur_opt[(cur_opt["_cp"] == "買權") & (cur_opt["_k"] <= call_thr) & (cur_opt["_px"] > 0)].sort_values("_k", ascending=False).head(3)
-            p_rows = cur_opt[(cur_opt["_cp"] == "賣權") & (cur_opt["_k"] >= put_thr) & (cur_opt["_px"] > 0)].sort_values("_k", ascending=True).head(3)
+            call_thr, put_thr = fut_c * 1.02, fut_c * 0.975
+            c_rows = cur_opt[(cur_opt["c_cp"] == "買權") & (cur_opt["c_k"] <= call_thr) & (cur_opt["c_px"] > 0)].sort_values("c_k", ascending=False).head(3)
+            p_rows = cur_opt[(cur_opt["c_cp"] == "賣權") & (cur_opt["c_k"] >= put_thr) & (cur_opt["c_px"] > 0)].sort_values("c_k", ascending=True).head(3)
 
             def build_cand_list(df_side: pd.DataFrame, is_call: bool) -> List[dict]:
                 cp_zh = "買權" if is_call else "賣權"
                 res = []
-                for idx, row in enumerate(df_side.itertuples(index=False), start=1):
-                    kv = int(row._k)
-                    px_v = round(float(row._px), 1)
-                    coi = int(row.未沖銷契約數 or 0)
+                for idx, row in enumerate(df_side[["c_k", "c_px", "c_oi", "c_vol"]].itertuples(index=False), start=1):
+                    kv = int(row.c_k)
+                    px_v = round(float(row.c_px), 1)
+                    coi = int(row.c_oi)
                     toi = coi + oi_lookup.get((next_c, kv, cp_zh), 0) + (0 if near_c == next_c else oi_lookup.get((near_c, kv, cp_zh), 0))
                     tchg = (coi - prev_oi_map.get((curr_c, kv, cp_zh), 0)) + (
                         oi_lookup.get((next_c, kv, cp_zh), 0) - prev_oi_map.get((next_c, kv, cp_zh), 0)
@@ -539,7 +516,7 @@ def run_step3() -> int:
                     res.append({
                         "rk": idx, "k": kv, "dp": round(kv - fut_c, 1), "px": px_v,
                         "toi": int(toi), "coi": int(coi), "tchg": int(tchg),
-                        "vol": int(row.成交量 or 0),
+                        "vol": int(row.c_vol),
                         "iv": round(iv_v * 100.0, 1) if iv_v else None,
                         "delta": round(dlt, 3), "tv": tv, "ah_vol": av,
                     })
@@ -551,14 +528,12 @@ def run_step3() -> int:
 
             put2_iv = cands_put[1]["iv"] if len(cands_put) >= 2 else (cands_put[0]["iv"] if cands_put else None)
 
-            # 單日訊號判定
             monthly_skip = is_cycle_monthly_overlap(d_iso, exp_dt, curr_c, acct)
             hol_shift = is_holiday_shifted_fri(cyc_dates, exp_dt) if acct == "FRI" else False
             d_tier_raw, d_tier, d_dir, d_lbl = eval_signal(
                 acct, tmf_net, tmf_2d, mtx_r_pct, fbuy, fpoib, foi, put2_iv, monthly_skip, hol_shift
             )
 
-            # 進場基準日與週期鎖定訊號（WED 週五 / FRI 週二）
             timing_str = "週五夜進 / 週三結" if acct == "WED" else "週二夜進 / 週五結"
             entry_wd = 4 if acct == "WED" else 1
             prior_entry_days = [x for x in cyc_days_existing if x["d"] == x["c_edate"] and x["c_has_edate"]]
@@ -583,7 +558,6 @@ def run_step3() -> int:
                 else:
                     c_k, c_n1 = 0, None
             else:
-                # 尚未到本週進場基準日（如 WED 的週四、FRI 的週一）
                 days_ahead = (entry_wd - dt_obj.weekday()) % 7
                 c_edate = (dt_obj + dt.timedelta(days=days_ahead)).isoformat()
                 c_has_edate = True
@@ -591,12 +565,11 @@ def run_step3() -> int:
                 e_tmf, e_tmf2d, e_fbuy, e_fpoib, e_fcoib, e_foi, e_piv = tmf_net, tmf_2d, fbuy, fpoib, fcoib, foi, put2_iv
                 c_k, c_n1 = 0, None
 
-            # 模擬持倉損益追蹤
             c_pnl15, c_mult, c_m3 = 0, 0.0, ("MONTHLY強制空手" if monthly_skip else ("未達進場門檻" if acct == "FRI" else "未達門檻・空手喝茶"))
             if d_iso >= c_edate and c_dir in ("CALL", "PUT") and c_k > 0 and c_n1:
                 cp_zh = "買權" if c_dir == "CALL" else "賣權"
-                k_row = cur_opt[(cur_opt["_k"] == c_k) & (cur_opt["_cp"] == cp_zh)]
-                cur_px = float(k_row["_px"].iloc[0]) if not k_row.empty and pd.notna(k_row["_px"].iloc[0]) else 0.0
+                k_row = cur_opt[(cur_opt["c_k"] == c_k) & (cur_opt["c_cp"] == cp_zh)]
+                cur_px = float(k_row["c_px"].iloc[0]) if not k_row.empty and pd.notna(k_row["c_px"].iloc[0]) else 0.0
                 if d_iso == exp_dt.isoformat():
                     cur_px = max(0.0, fut_c - c_k) if c_dir == "CALL" else max(0.0, c_k - fut_c)
                 hi_px = float(k_row["最高價"].iloc[0]) if not k_row.empty and pd.notna(k_row["最高價"].iloc[0]) else cur_px
@@ -605,7 +578,6 @@ def run_step3() -> int:
                 max_mult = max([today_mult] + prev_mults)
                 c_pnl15, c_mult, c_m3 = sim_15w_pnl(c_dir, c_n1, cur_px, max_mult, acct)
 
-            # 更新 kline 與 days
             acct_obj["kline"].append({
                 "d": d_iso, "wd": wd_str, "o": fut_o, "h": fut_h, "l": fut_l, "c": fut_c,
                 "iv": atm_iv_pct, "chg": chg_pts, "chg_pct": chg_pct, "exp_tag": exp_tag,
@@ -627,7 +599,6 @@ def run_step3() -> int:
                 "c_m3": c_m3, "c_timing": timing_str,
             })
 
-            # 更新下拉選單標籤
             d0_s = cyc_dates[0][5:].replace("-", "/")
             d1_s = cyc_dates[-1][5:].replace("-", "/")
             if d_iso >= c_edate and c_dir in ("CALL", "PUT") and c_k > 0:
