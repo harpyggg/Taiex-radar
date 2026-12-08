@@ -1,5 +1,13 @@
+# ==============================================================================
+# 專案名稱：TXO 週選擇權兩層實戰戰情室 — Google Drive 輕量雙向同步腳本
+# 檔案名稱：scripts/sync_to_gdrive.py
+# 目的用途：從 TXO_2Layer_WarRoom 拉取核心 .parquet CleanMaster 總表進行運算，
+#           並將更新後的 10 組 .parquet 與 live_data.json 備份寫回雲端硬碟。
+# ==============================================================================
+
 import json
 import os
+import shutil
 import sys
 from pathlib import Path
 from typing import Dict
@@ -37,35 +45,12 @@ def get_drive_service():
         creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
         return build("drive", "v3", credentials=creds, cache_discovery=False)
 
-    raise RuntimeError(
-        "缺少 Google Drive 憑證：請設定 GDRIVE_OAUTH_CLIENT_ID、GDRIVE_OAUTH_CLIENT_SECRET、"
-        "GDRIVE_OAUTH_REFRESH_TOKEN（或備援的 GDRIVE_SERVICE_ACCOUNT_JSON）"
-    )
-
-
-def find_or_create_folder(service, name: str, parent_id: str) -> str:
-    safe_name = name.replace("'", "\\'")
-    q = (
-        f"name = '{safe_name}' and '{parent_id}' in parents "
-        f"and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-    )
-    res = service.files().list(q=q, fields="files(id, name)", pageSize=10).execute()
-    files = res.get("files", [])
-    if files:
-        return files[0]["id"]
-
-    meta = {
-        "name": name,
-        "mimeType": "application/vnd.google-apps.folder",
-        "parents": [parent_id],
-    }
-    created = service.files().create(body=meta, fields="id").execute()
-    return created["id"]
+    raise RuntimeError("缺少 Google Drive 憑證環境變數！")
 
 
 def list_files_in_folder(service, folder_id: str) -> Dict[str, str]:
     q = f"'{folder_id}' in parents and mimeType != 'application/vnd.google-apps.folder' and trashed = false"
-    res = service.files().list(q=q, fields="files(id, name)", pageSize=200).execute()
+    res = service.files().list(q=q, fields="files(id, name)", pageSize=300).execute()
     return {f["name"]: f["id"] for f in res.get("files", [])}
 
 
@@ -73,14 +58,13 @@ def upsert_file(service, local_path: Path, folder_id: str, existing_map: Dict[st
     name = local_path.name
     media = MediaFileUpload(str(local_path), resumable=True)
     if name in existing_map:
-        file_id = existing_map[name]
-        service.files().update(fileId=file_id, media_body=media).execute()
-        print(f"  [UPDATE] {name}")
+        service.files().update(fileId=existing_map[name], media_body=media).execute()
+        print(f"  [UPDATE] {name}", flush=True)
     else:
         meta = {"name": name, "parents": [folder_id]}
         created = service.files().create(body=meta, media_body=media, fields="id").execute()
         existing_map[name] = created["id"]
-        print(f"  [CREATE] {name}")
+        print(f"  [CREATE] {name}", flush=True)
 
 
 def download_file(service, file_id: str, local_path: Path):
@@ -93,33 +77,35 @@ def download_file(service, file_id: str, local_path: Path):
             _, done = downloader.next_chunk()
 
 
-def sync_push(local_root: Path, gdrive_root_id: str):
-    service = get_drive_service()
-    existing_root = list_files_in_folder(service, gdrive_root_id)
-
-    for item in sorted(local_root.rglob("*")):
-        if not item.is_file():
-            continue
-        # 略過暫存或備份資料夾
-        if "_backup_" in item.parts:
-            continue
-
-        rel_parts = item.relative_to(local_root).parts
-        parent_id = gdrive_root_id
-        for folder_name in rel_parts[:-1]:
-            parent_id = find_or_create_folder(service, folder_name, parent_id)
-
-        target_map = existing_root if len(rel_parts) == 1 else list_files_in_folder(service, parent_id)
-        upsert_file(service, item, parent_id, target_map)
+def is_core_master_parquet(filename: str) -> bool:
+    return filename.endswith("_CleanMaster.parquet")
 
 
 def sync_pull(local_root: Path, gdrive_root_id: str):
     service = get_drive_service()
     local_root.mkdir(parents=True, exist_ok=True)
     root_files = list_files_in_folder(service, gdrive_root_id)
-    for name, file_id in root_files.items():
-        download_file(service, file_id, local_root / name)
-        print(f"  [PULL] {name}")
+    for name, file_id in sorted(root_files.items()):
+        if is_core_master_parquet(name):
+            download_file(service, file_id, local_root / name)
+            print(f"  [PULL] {name}", flush=True)
+    # 若倉庫根目錄尚無 live_data.json，可從雲端補拉一份
+    if "live_data.json" in root_files and not Path("live_data.json").exists():
+        download_file(service, root_files["live_data.json"], Path("live_data.json"))
+        print("  [PULL] live_data.json -> repo root", flush=True)
+
+
+def sync_push(local_root: Path, gdrive_root_id: str):
+    service = get_drive_service()
+    existing_root = list_files_in_folder(service, gdrive_root_id)
+
+    for fp in sorted(local_root.glob("*_CleanMaster.parquet")):
+        upsert_file(service, fp, gdrive_root_id, existing_root)
+
+    repo_live = Path("live_data.json")
+    if repo_live.exists():
+        shutil.copy2(repo_live, local_root / "live_data.json")
+        upsert_file(service, repo_live, gdrive_root_id, existing_root)
 
 
 def main() -> int:
@@ -130,10 +116,10 @@ def main() -> int:
         raise RuntimeError("缺少環境變數 GDRIVE_TAIFEX_FOLDER_ID")
 
     if mode == "pull":
-        print(f"⬇️ 從雲端硬碟同步既有主檔至 {local_root} ...")
+        print(f"⬇️ 從 TXO_2Layer_WarRoom 拉取核心 CleanMaster (.parquet) 至 {local_root} ...", flush=True)
         sync_pull(local_root, gdrive_root_id)
     elif mode == "push":
-        print(f"⬆️ 將 {local_root} 同步寫回雲端硬碟 ...")
+        print(f"⬆️ 將更新後之 CleanMaster 與 live_data.json 備份回 TXO_2Layer_WarRoom ...", flush=True)
         sync_push(local_root, gdrive_root_id)
     else:
         raise ValueError(f"不支援的同步模式: {mode}")
