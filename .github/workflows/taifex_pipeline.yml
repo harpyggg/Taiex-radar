@@ -1,27 +1,43 @@
-name: TAIFEX 3-Step Pipeline
+# ==============================================================================
+# 專案名稱：TXO 週選擇權兩層實戰戰情室 — GitHub Actions 17:30 全自動日更與發布
+# 檔案名稱：.github/workflows/taifex_pipeline.yml
+# 目的用途：週一至週五台灣時間 17:30 自動抓取期交所 7 大報表、更新 10 組
+#           CleanMaster 與 live_data.json，備份回 Google Drive 並發布 GitHub Pages。
+# ==============================================================================
+
+name: TXO WarRoom Daily Pipeline
 
 on:
   schedule:
-    # 台灣時間每天 20:00 (UTC 12:00) 執行；若只跑週一至週五可改為 '0 12 * * 1-5'
-    - cron: '0 12 * * 1-5'
+    # 台灣時間週一至週五 17:30 執行 (UTC 09:30)
+    - cron: '30 9 * * 1-5'
   workflow_dispatch:
     inputs:
       target_date:
-        description: '單日測試日期 (YYYY/MM/DD 或 TODAY)'
+        description: '指定單日測試 (YYYY/MM/DD 或留空自動補齊最新)'
         required: false
-        default: 'TODAY'
-      run_stage_b:
-        description: '是否執行區間抓取 (true/false)'
-        required: false
-        default: 'false'
+        default: ''
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  run-pipeline:
+  update-and-deploy:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     env:
       TAIFEX_BASE_DIR: data/TAIFEX
       TAIFEX_MASTER_DIR: data/TAIFEX
       TAIFEX_RAW_DIR: data/TAIFEX/Raw_TAIFEX
+      LIVE_JSON_PATH: live_data.json
       GDRIVE_TAIFEX_FOLDER_ID: ${{ secrets.GDRIVE_TAIFEX_FOLDER_ID }}
       GDRIVE_OAUTH_CLIENT_ID: ${{ secrets.GDRIVE_OAUTH_CLIENT_ID }}
       GDRIVE_OAUTH_CLIENT_SECRET: ${{ secrets.GDRIVE_OAUTH_CLIENT_SECRET }}
@@ -42,20 +58,45 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Pull existing master files from Google Drive
+      - name: Pull CleanMaster parquets from Google Drive
         run: python scripts/sync_to_gdrive.py pull
 
-      - name: Step 1 - Crawl TAIFEX data
+      - name: Step 1 - Crawl TAIFEX 7 datasets (Auto catch-up)
         env:
-          TARGET_DATE: ${{ github.event.inputs.target_date || 'TODAY' }}
-          RUN_STAGE_B: ${{ github.event.inputs.run_stage_b || 'false' }}
+          TARGET_DATE: ${{ github.event.inputs.target_date || '' }}
         run: python scripts/step1_crawl.py
 
-      - name: Step 2 - Build Clean Master
+      - name: Step 2 - Update 10 CleanMaster parquets (2026/2027 split)
         run: python scripts/step2_clean_master.py
 
-      - name: Step 3 - Build Profile
-        run: python scripts/step3_build_profile.py
+      - name: Step 3 - Update live_data.json
+        run: python scripts/step3_update_live_json.py
 
-      - name: Push updated files back to Google Drive
+      - name: Push updated parquets & live_data.json to Google Drive
         run: python scripts/sync_to_gdrive.py push
+
+      - name: Commit updated live_data.json to repo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add live_data.json
+          git diff --staged --quiet || git commit -m "chore: auto-update live_data.json"
+          git push
+
+      - name: Prepare GitHub Pages site bundle
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+          cp live_data.json _site/live_data.json
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: '_site'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
