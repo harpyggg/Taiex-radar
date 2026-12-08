@@ -1,28 +1,27 @@
+# ==============================================================================
+# 專案名稱：TXO 週選擇權兩層實戰戰情室 — Step 2 升級版（10組 CleanMaster 分年更新）
+# 檔案名稱：scripts/step2_clean_master.py
+# 目的用途：將 Step 1 抓取的期交所原始 CSV 清理並增量接續至 10 組 .parquet
+#           CleanMaster；支援 2026->2027 跨年自動切檔且完全保留歷史欄位型態。
+# ==============================================================================
+
 import glob
 import os
 import re
-import shutil
 import sys
-
 import numpy as np
 import pandas as pd
 
-pd.set_option("display.max_columns", None)
-pd.set_option("display.width", 1400)
-pd.set_option("display.max_colwidth", 35)
-
 # ==============================================================================
-# 0. 設定區（支援環境變數，預設相對路徑方便 GitHub Actions 執行）
+# 0. 路徑設定
 # ==============================================================================
 MASTER_DIR = os.getenv("TAIFEX_MASTER_DIR", os.path.join("data", "TAIFEX"))
-RAW_DIR = os.getenv("TAIFEX_RAW_DIR", os.path.join("data", "TAIFEX", "Raw_TAIFEX"))
-BACKUP_DIR = os.path.join(MASTER_DIR, "_backup_step2")
-
+RAW_DIR = os.getenv("TAIFEX_RAW_DIR", os.path.join(MASTER_DIR, "Raw_TAIFEX"))
 DRY_RUN = os.getenv("DRY_RUN", "false").strip().lower() in ("1", "true", "yes")
 
 
 # ==============================================================================
-# 1. 通用工具
+# 1. 日期與數值清理工具
 # ==============================================================================
 def parse_date_to_iso(val) -> str:
     s = str(val).strip()
@@ -83,8 +82,7 @@ def read_raw_folders(folders) -> pd.DataFrame:
     for folder in folders:
         if not folder or not os.path.isdir(folder):
             continue
-        files = sorted(glob.glob(os.path.join(folder, "*.csv")))
-        for fp in files:
+        for fp in sorted(glob.glob(os.path.join(folder, "*.csv"))):
             for enc in ("cp950", "big5", "utf-8-sig", "utf-8"):
                 try:
                     d = pd.read_csv(fp, encoding=enc, index_col=False, low_memory=False)
@@ -100,27 +98,6 @@ def read_raw_folders(folders) -> pd.DataFrame:
     return pd.concat(dfs, ignore_index=True) if dfs else pd.DataFrame()
 
 
-def read_existing_master(stem: str) -> pd.DataFrame:
-    pq = os.path.join(MASTER_DIR, f"{stem}.parquet")
-    csv = os.path.join(MASTER_DIR, f"{stem}.csv")
-    if os.path.exists(pq):
-        df = pd.read_parquet(pq)
-    elif os.path.exists(csv):
-        df = None
-        for enc in ("utf-8-sig", "utf-8", "cp950", "big5"):
-            try:
-                df = pd.read_csv(csv, encoding=enc, low_memory=False)
-                break
-            except Exception:
-                continue
-        if df is None:
-            raise RuntimeError(f"無法讀取既有主檔 CSV: {csv}")
-    else:
-        raise FileNotFoundError(f"找不到既有主檔: {stem} (於 {MASTER_DIR})")
-    df.columns = [str(c).strip() for c in df.columns]
-    return df
-
-
 ALIAS_MAP = {
     "商品代號": ["契約", "商品代號", "商品名稱"],
     "契約": ["契約", "商品代號", "商品名稱"],
@@ -134,20 +111,12 @@ ALIAS_MAP = {
 }
 
 
-def map_and_cast_new_rows(
-    new_df: pd.DataFrame,
-    old_df: pd.DataFrame,
-    date_col: str,
-    date_style: str,
-) -> pd.DataFrame:
+def map_and_cast_new_rows(new_df: pd.DataFrame, schema_df: pd.DataFrame, date_col: str, date_style: str) -> pd.DataFrame:
     out = pd.DataFrame(index=new_df.index)
-    for col in old_df.columns:
-        target_dtype = old_df[col].dtype
-
-        src_col = None
-        if col in new_df.columns:
-            src_col = col
-        elif col in ALIAS_MAP:
+    for col in schema_df.columns:
+        target_dtype = schema_df[col].dtype
+        src_col = col if col in new_df.columns else None
+        if src_col is None and col in ALIAS_MAP:
             for cand in ALIAS_MAP[col]:
                 if cand in new_df.columns:
                     src_col = cand
@@ -162,17 +131,13 @@ def map_and_cast_new_rows(
 
         if pd.api.types.is_integer_dtype(target_dtype) or str(target_dtype) == "Int64":
             num = clean_num(out[col])
-            if str(target_dtype) == "Int64" or num.isna().any():
-                out[col] = num.round().astype("Int64")
-            else:
-                out[col] = num.round().astype("int64")
+            out[col] = num.round().astype("Int64" if (str(target_dtype) == "Int64" or num.isna().any()) else "int64")
         elif pd.api.types.is_float_dtype(target_dtype):
             out[col] = clean_num(out[col]).astype("float64")
         else:
             s = out[col].where(out[col].notna(), "")
             out[col] = s.astype(str).str.strip().replace({"nan": "", "None": "", "<NA>": ""})
-
-    return out[old_df.columns]
+    return out[schema_df.columns]
 
 
 def normalize_old_for_parquet(old_df: pd.DataFrame) -> pd.DataFrame:
@@ -184,153 +149,135 @@ def normalize_old_for_parquet(old_df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def append_master_safely(
-    stem: str,
+def resolve_stem_for_year(stem_pattern: str, year_str: str) -> str:
+    yy = year_str[2:]
+    cand = stem_pattern.format(YYYY=year_str, YY=yy)
+    # 向下相容 2026 年既有夜盤檔名（無 26 字樣）
+    if year_str == "2026" and "{YY}" in stem_pattern and "AfterHours" in stem_pattern:
+        pq_yy = os.path.join(MASTER_DIR, f"{cand}.parquet")
+        pq_plain = os.path.join(MASTER_DIR, "TXO_Daily_AfterHours_CleanMaster.parquet")
+        if not os.path.exists(pq_yy) and os.path.exists(pq_plain):
+            return "TXO_Daily_AfterHours_CleanMaster"
+    return cand
+
+
+def load_year_or_template(stem: str, fallback_2026_stem: str) -> tuple[pd.DataFrame, bool]:
+    pq = os.path.join(MASTER_DIR, f"{stem}.parquet")
+    if os.path.exists(pq):
+        df = pd.read_parquet(pq)
+        df.columns = [str(c).strip() for c in df.columns]
+        return df, True
+    tpl_pq = os.path.join(MASTER_DIR, f"{fallback_2026_stem}.parquet")
+    if os.path.exists(tpl_pq):
+        tpl = pd.read_parquet(tpl_pq)
+        tpl.columns = [str(c).strip() for c in tpl.columns]
+        return tpl, False
+    raise FileNotFoundError(f"找不到主檔與範本：{pq} / {tpl_pq}")
+
+
+def append_master_by_year(
+    stem_pattern: str,
     raw_sub_df: pd.DataFrame,
     raw_date_col: str,
     raw_dedup_keys: list,
     master_date_col: str,
-):
-    old_df = read_existing_master(stem)
-    old_iso = old_df[master_date_col].map(parse_date_to_iso)
-    old_valid_dates = sorted([d for d in old_iso.unique() if d])
-    if not old_valid_dates:
-        raise ValueError(f"{stem} 舊檔日期欄 {master_date_col} 無法解析！")
-    old_max_date = old_valid_dates[-1]
-    date_style = detect_date_style(old_df[master_date_col])
+) -> None:
+    if raw_sub_df.empty:
+        return
 
-    new_work = raw_sub_df.copy()
-    new_work["_iso_date"] = new_work[raw_date_col].map(parse_date_to_iso)
-    new_work = new_work[new_work["_iso_date"] != ""].copy()
+    work = raw_sub_df.copy()
+    work["_iso_date"] = work[raw_date_col].map(parse_date_to_iso)
+    work = work[work["_iso_date"] != ""].copy()
+    if work.empty:
+        return
 
     for k in raw_dedup_keys:
-        if k in new_work.columns:
-            new_work[k] = new_work[k].astype(str).str.strip()
-    valid_raw_keys = [k for k in raw_dedup_keys if k in new_work.columns]
-    if valid_raw_keys:
-        new_work = new_work.drop_duplicates(
-            subset=["_iso_date"] + [k for k in valid_raw_keys if k != raw_date_col],
-            keep="last",
-        )
+        if k in work.columns:
+            work[k] = work[k].astype(str).str.strip()
+    valid_keys = [k for k in raw_dedup_keys if k in work.columns and k != raw_date_col]
+    work = work.drop_duplicates(subset=["_iso_date"] + valid_keys, keep="last")
+    work["_year"] = work["_iso_date"].str.slice(0, 4)
 
-    new_to_append = (
-        new_work[new_work["_iso_date"] > old_max_date]
-        .sort_values("_iso_date", kind="mergesort")
-        .copy()
-    )
-    new_dates = sorted(new_to_append["_iso_date"].unique())
+    for year_str, grp in work.groupby("_year"):
+        stem = resolve_stem_for_year(stem_pattern, year_str)
+        fallback_2026 = resolve_stem_for_year(stem_pattern, "2026")
+        base_df, exists_flag = load_year_or_template(stem, fallback_2026)
+        date_style = detect_date_style(base_df[master_date_col])
 
-    print("\n" + "-" * 90)
-    print(f"【{stem}】")
-    print(
-        f"  舊檔狀態: {len(old_df):,} 列 | {len(old_valid_dates)} 日 "
-        f"({old_valid_dates[0]} ~ {old_max_date}) | 日期格式={date_style} | 欄數={len(old_df.columns)}"
-    )
-    print(f"  待補新日: {len(new_to_append):,} 列 | {len(new_dates)} 日 {new_dates}")
+        if exists_flag:
+            old_df = base_df
+            old_iso = old_df[master_date_col].map(parse_date_to_iso)
+            old_valid_dates = sorted([d for d in old_iso.unique() if d])
+            old_max_date = old_valid_dates[-1] if old_valid_dates else ""
+        else:
+            print(f"  [跨年建檔] 建立 {year_str} 年度新主檔：{stem}.parquet", flush=True)
+            old_df = base_df.iloc[0:0].copy()
+            old_max_date = ""
 
-    if new_to_append.empty:
-        print("  [無須更新] 沒有比舊檔更新的日期。")
-        return None
+        new_to_append = grp[grp["_iso_date"] > old_max_date].sort_values("_iso_date", kind="mergesort").copy()
+        new_dates = sorted(new_to_append["_iso_date"].unique())
+        print(f"【{stem}】既有最新={old_max_date or '新檔'} | 待補={len(new_dates)} 日 {new_dates}", flush=True)
 
-    mapped_new = map_and_cast_new_rows(new_to_append, old_df, master_date_col, date_style)
-    old_ready = normalize_old_for_parquet(old_df)
-    merged = pd.concat([old_ready, mapped_new], ignore_index=True)
+        if new_to_append.empty:
+            continue
 
-    for col in old_df.columns:
-        dt = old_df[col].dtype
-        if str(dt) == "Int64":
-            merged[col] = clean_num(merged[col]).round().astype("Int64")
-        elif pd.api.types.is_integer_dtype(dt):
-            num = clean_num(merged[col])
-            merged[col] = num.round().astype("Int64" if num.isna().any() else "int64")
-        elif pd.api.types.is_float_dtype(dt):
-            merged[col] = clean_num(merged[col]).astype("float64")
+        mapped_new = map_and_cast_new_rows(new_to_append, base_df, master_date_col, date_style)
+        old_ready = normalize_old_for_parquet(old_df)
+        merged = mapped_new if old_ready.empty else pd.concat([old_ready, mapped_new], ignore_index=True)
 
-    merged_iso = merged[master_date_col].map(parse_date_to_iso)
-    merged_dates = sorted([d for d in merged_iso.unique() if d])
-    assert len(merged) == len(old_df) + len(mapped_new), "列數異常！中止"
-    assert len(merged_dates) >= len(old_valid_dates), "日期數變少！中止"
+        for col in base_df.columns:
+            dt = base_df[col].dtype
+            if str(dt) == "Int64":
+                merged[col] = clean_num(merged[col]).round().astype("Int64")
+            elif pd.api.types.is_integer_dtype(dt):
+                num = clean_num(merged[col])
+                merged[col] = num.round().astype("Int64" if num.isna().any() else "int64")
+            elif pd.api.types.is_float_dtype(dt):
+                merged[col] = clean_num(merged[col]).astype("float64")
 
-    print(f"  合併結果: {len(merged):,} 列 | {len(merged_dates)} 日 ({merged_dates[0]} ~ {merged_dates[-1]})")
-    print("  [合併後 tail(3)]:")
-    print(merged.tail(3).to_string(index=False))
-
-    if not DRY_RUN:
-        os.makedirs(BACKUP_DIR, exist_ok=True)
-        for ext in (".csv", ".parquet"):
-            src = os.path.join(MASTER_DIR, f"{stem}{ext}")
-            if os.path.exists(src):
-                shutil.copy2(src, os.path.join(BACKUP_DIR, f"{stem}{ext}"))
-
-        csv_out = os.path.join(MASTER_DIR, f"{stem}.csv")
-        pq_out = os.path.join(MASTER_DIR, f"{stem}.parquet")
-        merged.to_csv(csv_out, index=False, encoding="utf-8-sig")
-        merged.to_parquet(pq_out, index=False, engine="pyarrow")
-
-        chk_pq = pd.read_parquet(pq_out)
-        chk_csv = pd.read_csv(csv_out, encoding="utf-8-sig", low_memory=False)
-        chk_dates = sorted([d for d in chk_pq[master_date_col].map(parse_date_to_iso).unique() if d])
-        print(
-            f"  [寫入驗收] .parquet={len(chk_pq):,} 列 | .csv={len(chk_csv):,} 列 | "
-            f"起迄={chk_dates[0]} ~ {chk_dates[-1]} ({len(chk_dates)} 日)"
-        )
-    return stem
+        if not DRY_RUN:
+            pq_out = os.path.join(MASTER_DIR, f"{stem}.parquet")
+            merged.to_parquet(pq_out, index=False, engine="pyarrow")
+            print(f"  [寫入完成] {pq_out} -> {len(merged):,} 列", flush=True)
 
 
 # ==============================================================================
-# 2. 執行 Step 2（9 組 Clean Master 依序接續）
+# 2. 執行 10 組 CleanMaster 接續更新
 # ==============================================================================
 def run_step2() -> int:
     os.makedirs(MASTER_DIR, exist_ok=True)
-    print("=" * 90)
-    print(f"Step 2：Clean Master 從底接續合併 | DRY_RUN = {DRY_RUN}")
-    print(f"  來源 RAW_DIR   : {os.path.abspath(RAW_DIR)}")
-    print(f"  目標 MASTER_DIR: {os.path.abspath(MASTER_DIR)}")
-    print("=" * 90)
+    print(f"=== Step 2：10 組 CleanMaster 增量合併 (DRY_RUN={DRY_RUN}) ===", flush=True)
 
-    # A. 期貨日行情 -> TX / MTX / TMF 每日交易行情2026_CleanMaster
+    # 1~3. TX / MTX / TMF 日行情
     for sym in ("TX", "MTX", "TMF"):
-        raw_fut = read_raw_folders([
-            os.path.join(RAW_DIR, f"futData_{sym}"),
-            os.path.join(RAW_DIR, "Futures_Daily"),
-        ])
+        raw_fut = read_raw_folders(os.path.join(RAW_DIR, f"futData_{sym}"))
         if not raw_fut.empty and "契約" in raw_fut.columns:
             raw_fut["契約"] = raw_fut["契約"].astype(str).str.strip()
-            append_master_safely(
-                stem=f"{sym}每日交易行情2026_CleanMaster",
+            append_master_by_year(
+                stem_pattern=f"{sym}每日交易行情{{YYYY}}_CleanMaster",
                 raw_sub_df=raw_fut[raw_fut["契約"] == sym].copy(),
                 raw_date_col="交易日期",
                 raw_dedup_keys=["交易日期", "契約", "到期月份(週別)", "交易時段"],
                 master_date_col="交易日期",
             )
 
-    # B. 三大法人期貨 -> TX / MTX / TMF 三大法人交易2026_CleanMaster
-    raw_inst = read_raw_folders([
-        os.path.join(RAW_DIR, "futContractsDate"),
-        os.path.join(RAW_DIR, "Institutional_Futures"),
-    ])
+    # 4~6. TX / MTX / TMF 三大法人
+    raw_inst = read_raw_folders(os.path.join(RAW_DIR, "futContractsDate"))
     if not raw_inst.empty:
         comm_col = "商品名稱" if "商品名稱" in raw_inst.columns else ("契約" if "契約" in raw_inst.columns else None)
         if comm_col:
             raw_inst[comm_col] = raw_inst[comm_col].astype(str).str.strip()
-            for sym, cnames in [
-                ("TX", {"臺股期貨", "TX"}),
-                ("MTX", {"小型臺指期貨", "MTX"}),
-                ("TMF", {"微型臺指期貨", "TMF"}),
-            ]:
-                append_master_safely(
-                    stem=f"{sym}三大法人交易2026_CleanMaster",
+            for sym, cnames in [("TX", {"臺股期貨", "TX"}), ("MTX", {"小型臺指期貨", "MTX"}), ("TMF", {"微型臺指期貨", "TMF"})]:
+                append_master_by_year(
+                    stem_pattern=f"{sym}三大法人交易{{YYYY}}_CleanMaster",
                     raw_sub_df=raw_inst[raw_inst[comm_col].isin(cnames)].copy(),
                     raw_date_col="日期",
                     raw_dedup_keys=["日期", comm_col, "身份別"],
                     master_date_col="日期",
                 )
 
-    # C. 選擇權日行情 -> TXO_Daily_Regular / AfterHours_CleanMaster
-    raw_opt = read_raw_folders([
-        os.path.join(RAW_DIR, "optData_TXO"),
-        os.path.join(RAW_DIR, "Options_Daily"),
-    ])
+    # 7~8. TXO 選擇權日盤 / 夜盤
+    raw_opt = read_raw_folders(os.path.join(RAW_DIR, "optData_TXO"))
     if not raw_opt.empty:
         if "契約" in raw_opt.columns:
             raw_opt["契約"] = raw_opt["契約"].astype(str).str.strip()
@@ -339,34 +286,41 @@ def run_step2() -> int:
             txo_opt = raw_opt.copy()
         if "交易時段" in txo_opt.columns:
             txo_opt["交易時段"] = txo_opt["交易時段"].astype(str).str.strip()
-            for sess, stem in [
-                ("一般", "TXO_Daily_Regular_CleanMaster"),
-                ("盤後", "TXO_Daily_AfterHours_CleanMaster"),
-            ]:
-                append_master_safely(
-                    stem=stem,
+            for sess, pat in [("一般", "TXO{YY}_Daily_Regular_CleanMaster"), ("盤後", "TXO{YY}_Daily_AfterHours_CleanMaster")]:
+                append_master_by_year(
+                    stem_pattern=pat,
                     raw_sub_df=txo_opt[txo_opt["交易時段"] == sess].copy(),
                     raw_date_col="交易日期",
                     raw_dedup_keys=["交易日期", "契約", "到期月份(週別)", "履約價", "買賣權", "交易時段"],
                     master_date_col="交易日期",
                 )
 
-    # D. P/C Ratio -> TXO_PutCallRatio_CleanMaster
-    raw_pc = read_raw_folders([
-        os.path.join(RAW_DIR, "pcRatio_TXO"),
-        os.path.join(RAW_DIR, "TXO_PCRatio"),
-    ])
+    # 9. Put/Call Ratio
+    raw_pc = read_raw_folders(os.path.join(RAW_DIR, "pcRatio_TXO"))
     if not raw_pc.empty:
-        date_col = "日期" if "日期" in raw_pc.columns else "交易日期"
-        append_master_safely(
-            stem="TXO_PutCallRatio_CleanMaster",
+        dcol = "日期" if "日期" in raw_pc.columns else "交易日期"
+        append_master_by_year(
+            stem_pattern="TXO{YY}_PutCallRatio_CleanMaster",
             raw_sub_df=raw_pc.copy(),
-            raw_date_col=date_col,
-            raw_dedup_keys=[date_col],
+            raw_date_col=dcol,
+            raw_dedup_keys=[dcol],
             master_date_col="日期",
         )
 
-    print(f"\n=== Step 2 執行完畢（DRY_RUN = {DRY_RUN}） ===")
+    # 10. TXO 三大法人選擇權買賣權分計
+    raw_opt_inst = read_raw_folders(os.path.join(RAW_DIR, "optContractsDate"))
+    if not raw_opt_inst.empty:
+        cname_col = "商品名稱" if "商品名稱" in raw_opt_inst.columns else None
+        sub_oi = raw_opt_inst[raw_opt_inst[cname_col].astype(str).str.strip().isin({"臺指選擇權", "TXO"})].copy() if cname_col else raw_opt_inst.copy()
+        append_master_by_year(
+            stem_pattern="TXO{YY}_Institutions_CleanMaster",
+            raw_sub_df=sub_oi,
+            raw_date_col="日期",
+            raw_dedup_keys=["日期", "商品名稱", "買賣權別", "身份別"],
+            master_date_col="日期",
+        )
+
+    print("=== Step 2 完成 ===", flush=True)
     return 0
 
 
