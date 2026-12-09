@@ -10,7 +10,7 @@ name: TXO WarRoom Daily Pipeline
 on:
   schedule:
     # 台灣時間週一至週五 17:30 執行 (UTC 09:30)
-    - cron: '30 9 * * 1-5'
+    - cron: '37 7 * * 1-5'
   workflow_dispatch:
     inputs:
       target_date:
