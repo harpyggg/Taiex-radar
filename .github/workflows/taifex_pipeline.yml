@@ -1,20 +1,19 @@
 # ==============================================================================
-# 專案名稱：TXO 週選擇權兩層實戰戰情室 — 方案 A 全獨立 17:30 日更與發布
-# 檔案名稱：.github/workflows/taifex_pipeline.yml
-# 目的用途：週一至週五台灣時間 17:30 自動抓取期交所 7 大報表、增量更新倉庫內
-#           10 組 .parquet 與 live_data.json，並自動發布至 GitHub Pages。
+# 專案名稱：TXO 兩層實戰戰情室 — 17:30 日更與雙軌發布 (週選 live + 月選 monthly)
+# 檔名：.github/workflows/taifex_pipeline.yml
+# 目的用途：週一至週五台灣時間 17:30 自動抓取期交所7大報表、更新 CleanMaster、
+#           產出 live_data.json（週選）與 monthly_data.json（月選）並發布至 Pages。
 # ==============================================================================
 
 name: TXO WarRoom Daily Pipeline
 
 on:
   schedule:
-    # 台灣時間週一至週五 17:30 執行 (UTC 09:30)
     - cron: '37 7 * * 1-5'
   workflow_dispatch:
     inputs:
       target_date:
-        description: '指定單日測試 (YYYY/MM/DD 或留空自動補齊最新)'
+        description: '指定單日測試(YYYY/MM/DD 或留空自動補齊最新)'
         required: false
         default: ''
 
@@ -38,6 +37,7 @@ jobs:
       TAIFEX_MASTER_DIR: data/TAIFEX
       TAIFEX_RAW_DIR: data/TAIFEX/Raw_TAIFEX
       LIVE_JSON_PATH: live_data.json
+      MONTHLY_JSON_PATH: monthly_data.json
       DRY_RUN: 'false'
 
     steps:
@@ -61,15 +61,18 @@ jobs:
       - name: Step 2 - Update CleanMaster parquets (2026/2027 split)
         run: python scripts/step2_clean_master.py
 
-      - name: Step 3 - Update live_data.json
+      - name: Step 3 - Update live_data.json (Weekly WED/FRI)
         run: python scripts/step3_update_live_json.py
 
-      - name: Commit updated live_data.json & CleanMaster parquets
+      - name: Step 4 - Update monthly_data.json (Monthly MON)
+        run: python scripts/step4_update_monthly_json.py
+
+      - name: Commit updated JSONs & CleanMaster parquets
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add live_data.json data/TAIFEX/*_CleanMaster.parquet
-          git diff --staged --quiet || git commit -m "chore: auto-update live_data.json and CleanMasters"
+          git add live_data.json monthly_data.json data/TAIFEX/*_CleanMaster.parquet
+          git diff --staged --quiet || git commit -m "chore: auto-update live_data, monthly_data and CleanMasters"
           git push
 
       - name: Prepare GitHub Pages site bundle
@@ -77,6 +80,7 @@ jobs:
           mkdir -p _site
           cp index.html _site/index.html
           cp live_data.json _site/live_data.json
+          cp monthly_data.json _site/monthly_data.json
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
