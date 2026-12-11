@@ -1,15 +1,16 @@
 # ==============================================================================
-# 專案名稱：TXO 兩層實戰戰情室 — 17:30 日更與雙軌發布 (週選 live + 月選 monthly)
+# 專案名稱：TXO 兩層實戰戰情室 — 16:17 + 17:37 雙保險日更與雙軌發布 (週選 live + 月選 monthly)
 # 檔名：.github/workflows/taifex_pipeline.yml
-# 目的用途：週一至週五台灣時間 17:30 自動抓取期交所7大報表、更新 CleanMaster、
-#           產出 live_data.json（週選）與 monthly_data.json（月選）並發布至 Pages。
+# 目的用途：週一至週五台灣時間 16:17（主班）與 17:37（備援）自動抓取期交所 7 大報表、
+#           更新 CleanMaster、產出 live_data.json（週選）與 monthly_data.json（月選）並發布至 Pages。
 # ==============================================================================
 
 name: TXO WarRoom Daily Pipeline
 
 on:
   schedule:
-    - cron: '37 7 * * 1-5'
+    - cron: '17 8 * * 1-5'   # 台灣時間 16:17 (UTC 08:17，錯開 :15 尖峰塞車)
+    - cron: '37 9 * * 1-5'   # 台灣時間 17:37 (UTC 09:37，備援補抓，錯開 :30 尖峰塞車)
   workflow_dispatch:
     inputs:
       target_date:
@@ -72,8 +73,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add live_data.json monthly_data.json data/TAIFEX/*_CleanMaster.parquet
-          git diff --staged --quiet || git commit -m "chore: auto-update live_data, monthly_data and CleanMasters"
-          git push
+          if ! git diff --staged --quiet; then
+            git commit -m "chore: auto-update live_data, monthly_data and CleanMasters"
+            git pull --rebase
+            git push
+          fi
 
       - name: Prepare GitHub Pages site bundle
         run: |
