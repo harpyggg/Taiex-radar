@@ -1,23 +1,18 @@
 # ==============================================================================
-# 專案名稱：TXO 兩層實戰戰情室 — 16:17 + 17:37 雙保險日更與雙軌發布 (週選 live + 月選 monthly)
-# 檔名：.github/workflows/taifex_pipeline.yml
-# 目的用途：週一至週五台灣時間 16:17（主班）與 17:37（備援）自動抓取期交所 7 大報表、
-#           更新 CleanMaster、產出 live_data.json（週選）與 monthly_data.json（月選）並發布至 Pages。
+# 目的：Project 1 Taiex-radar 工作流觸發設定（移除原生延遲 schedule，改由 Google Apps Script 驅動）
+# 用途：僅替換 Taiex-radar 工作流 .yml 檔最上方的觸發區塊，下方 permissions 與 jobs 保持原樣不動
 # ==============================================================================
 
 name: TXO WarRoom Daily Pipeline
 
 on:
-  schedule:
-    - cron: '17 8 * * 1-5'   # 台灣時間 16:17 (UTC 08:17，錯開 :15 尖峰塞車)
-    - cron: '37 9 * * 1-5'   # 台灣時間 17:37 (UTC 09:37，備援補抓，錯開 :30 尖峰塞車)
   workflow_dispatch:
     inputs:
       target_date:
         description: '指定單日測試(YYYY/MM/DD 或留空自動補齊最新)'
         required: false
         default: ''
-
+  
 permissions:
   contents: write
   pages: write
