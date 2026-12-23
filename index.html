@@ -1,8 +1,11 @@
+```html
 <!-- ==============================================================================
   專案名稱：TXO 兩層實戰預測戰情室 Live 版（週選 WED/FRI + 月選波段 MON）
   檔案名稱：index.html
-  目的用途：整合週選兩層作戰室與 Stage 3 月選波段模式 (?mode=monthly)，
-            抽屜全面加寬至 560px 並固定放大字體 (15~20px) 護眼版。
+  目的用途：整合週選兩層作戰室與 Stage 3 月選波段模式 (?mode=monthly)；
+            週選上方 5 格改隨方向鍵即時同步當日數據，並為週選/月選上方 5 格
+            與底部狀態列全面掛載含 P10~P90 歷史錨點、基準日比對與科學化判讀
+            之浮動分析方塊（支援滑過預覽、點擊釘選與方向鍵同步刷新）。
 ============================================================================== -->
 <!DOCTYPE html>
 <html lang="zh-TW">
@@ -169,10 +172,18 @@
   .exp-m { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid #ef4444; }
 
   .tac-right { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
-  .tac-metrics { display: flex; align-items: baseline; justify-content: flex-start; gap: 16px; flex-wrap: nowrap; }
+  .tac-metrics { display: flex; align-items: baseline; justify-content: flex-start; gap: 12px; flex-wrap: nowrap; }
   .tm-item { display: flex; flex-direction: column; white-space: nowrap; }
   .tm-k { font-size: calc(8.8px * var(--fs-scale)); color: var(--muted); letter-spacing: 0.3px; line-height: 1.05; }
   .tm-v { font-size: calc(12px * var(--fs-scale)); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.18; }
+
+  .metric-trigger {
+    cursor: pointer; padding: 2px 6px; border-radius: 5px;
+    border: 1px solid transparent; transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .metric-trigger:hover { background: var(--accent-soft); border-color: rgba(56, 189, 248, 0.45); }
+  .metric-trigger.pinned { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 8px rgba(56, 189, 248, 0.25); }
+  .metric-trigger .tm-k, .metric-trigger .st-k { text-decoration: underline dotted rgba(148, 163, 184, 0.55); text-underline-offset: 2px; }
 
   .tp-main {
     text-align: left; font-size: calc(11.3px * var(--fs-scale)); font-weight: 800; color: var(--accent);
@@ -254,6 +265,44 @@
   .rm-body { font-size: 15px; line-height: 1.65; color: #e2e8f0; }
   .rm-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 6px; padding: 9px 11px; margin-top: 6px; }
   .rm-tag { font-weight: 900; color: #fde047; }
+
+  /* === 科學化指標解釋與基準比對彈窗 === */
+  .info-modal {
+    position: fixed; right: 14px; top: 102px; width: 570px; max-width: 94vw; max-height: 76vh;
+    z-index: 1310; background: #0b162a; border: 2px solid var(--accent); border-radius: 10px;
+    padding: 14px 17px; box-shadow: 0 14px 40px rgba(0,0,0,0.88);
+    display: none; flex-direction: column; gap: 9px; overflow-y: auto;
+  }
+  .info-modal.bottom-pos { top: auto; bottom: 64px; }
+  .info-modal.show { display: flex; }
+  .im-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .im-title { font-size: 17.5px; font-weight: 900; color: var(--accent); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .im-pin-hint { font-size: 12px; color: var(--muted); font-weight: 700; }
+  .im-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12.5px; font-weight: 900;
+    background: rgba(148,163,184,0.16); color: #e2e8f0; border: 1px solid #475569;
+  }
+  .im-badge.lv-low { background: rgba(56,189,248,0.18); color: #7dd3fc; border-color: #38bdf8; }
+  .im-badge.lv-norm { background: rgba(148,163,184,0.16); color: #e2e8f0; border-color: #64748b; }
+  .im-badge.lv-high { background: rgba(250,204,21,0.20); color: #fde047; border-color: #eab308; }
+  .im-badge.lv-ext { background: rgba(239,68,68,0.22); color: #fca5a5; border-color: #ef4444; }
+  .im-badge.lv-good { background: rgba(34,197,94,0.20); color: #4ade80; border-color: #22c55e; }
+  .im-sec {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 6px; padding: 9px 12px; font-size: 14.5px; line-height: 1.58; color: #e2e8f0;
+    font-variant-numeric: tabular-nums;
+  }
+  .im-sec-lbl { font-size: 12.5px; font-weight: 900; color: #94a3b8; letter-spacing: 0.4px; margin-bottom: 3px; }
+  .im-anchor-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 5px; }
+  .im-anc { background: rgba(15,23,42,0.75); border: 1px solid rgba(255,255,255,0.08); border-radius: 5px; padding: 4px 7px; text-align: center; }
+  .im-anc-k { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+  .im-anc-v { font-size: 14px; font-weight: 900; color: #f8fafc; }
+  .im-comp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 15px; }
+  .im-conclusion {
+    background: rgba(56, 189, 248, 0.09); border: 1px solid rgba(56, 189, 248, 0.40);
+    border-left: 4px solid var(--accent); border-radius: 6px; padding: 10px 12px;
+    font-size: 14.8px; line-height: 1.6; color: #f8fafc;
+  }
 
   /* === Project 2 總經雷達右上角並排方塊 === */
   .top-cards-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
@@ -375,6 +424,17 @@
   <div class="rm-body" id="rmBody"></div>
 </div>
 
+<div class="info-modal" id="infoModal">
+  <div class="im-head">
+    <div>
+      <div class="im-title" id="imTitle">指標解析</div>
+      <div class="im-pin-hint" id="imPinHint">滑過預覽・點擊此指標可釘選（釘選後按 ◀ ▶ 方向鍵可即時比對每日演變）</div>
+    </div>
+    <button class="mini-btn" id="imCloseBtn">關閉(Esc)</button>
+  </div>
+  <div id="imBody" style="display:flex;flex-direction:column;gap:8px;"></div>
+</div>
+
 <div class="app">
   <div class="layer1">
     <div class="kline-box"><div id="klineChart" style="width:100%;height:100%;"></div></div>
@@ -438,6 +498,27 @@ const THEMES = {
   }
 };
 
+/* === 2026 & 近兩年實測歷史統計錨點 (Colab 實證校準) === */
+const ANCHORS = {
+  tmf:     { p10: -12398, p25: 2853, p50: 20245, p75: 34383, p90: 47870 },
+  tmf2d:   { p10: -23140, p25: -12205, p50: 1948, p75: 12400, p90: 21574, abs50: 12354 },
+  fbuy:    { p10: 8.02, p25: 9.34, p50: 11.50, p75: 14.95, p90: 18.94 },
+  fpoib:   { p10: 1.16, p25: 1.71, p50: 3.55, p75: 6.87, p90: 20.54 },
+  fcoib:   { p10: 2.77, p25: 4.00, p50: 7.32, p75: 14.01, p90: 21.91 },
+  foi_b:   { p10: -3.39, p25: -2.17, p50: 0.27, p75: 2.39, p90: 5.83 },
+  pcr:     { p10: 56.5, p25: 81.9, p50: 112.7, p75: 142.1, p90: 165.7 },
+  piv_wed: { p10: 24.4, p25: 28.7, p50: 32.9, p75: 41.3, p90: 51.4 },
+  piv_fri: { p10: 25.7, p25: 30.0, p50: 34.2, p75: 44.9, p90: 54.1 },
+  piv_mon: { p10: 30.0, p25: 34.9, p50: 41.2, p75: 46.7, p90: 51.6 },
+  rng_wed: { p25_pts: 1740, p50_pts: 2548, p75_pts: 3727, p90_pts: 5173, p25_pct: 4.13, p50_pct: 5.95, p75_pct: 9.18, p90_pct: 12.10 },
+  rng_fri: { p25_pts: 1518, p50_pts: 2323, p75_pts: 2865, p90_pts: 4645, p25_pct: 3.94, p50_pct: 5.52, p75_pct: 7.35, p90_pct: 11.14 },
+  rng_mon: { p25_pts: 3886, p50_pts: 5147, p75_pts: 6285, p90_pts: 7686, p25_pct: 10.29, p50_pct: 14.71, p75_pct: 17.55, p90_pct: 21.83 },
+  sox10:   { p10: -8.01, p25: -3.31, p50: 1.89, p75: 6.56, p90: 10.71 },
+  scis10:  { p10: -5.99, p25: -2.80, p50: 0.34, p75: 3.61, p90: 7.23 },
+  vix:     { p10: 15.08, p25: 15.99, p50: 17.37, p75: 19.99, p90: 24.68 },
+  twdd:    { p10: -15.77, p25: -8.08, p50: -4.43, p75: -0.95, p90: 0.00 }
+};
+
 const STORAGE_KEY = "txo_warroom_live_ledger_v1";
 let ledgerState = loadLedgerState();
 
@@ -457,9 +538,15 @@ let fsScale = ledgerState.fsScale || 125;
 let budgetW = ledgerState.budgetW || 15;
 let regimePinned = false;
 
+let activeMetricKey = null;
+let activeMetricIsBottom = false;
+let infoPinned = false;
+let infoHoverTimer = null;
+
 const wkSel = document.getElementById("wkSel");
 const drawer = document.getElementById("drawer");
 const regimeModal = document.getElementById("regimeModal");
+const infoModal = document.getElementById("infoModal");
 
 function loadLedgerState() {
   try {
@@ -548,11 +635,19 @@ function syncAcctButtons(acct) {
   });
 }
 
+function closeInfoModal() {
+  infoPinned = false;
+  activeMetricKey = null;
+  infoModal.classList.remove("show");
+  syncPinnedTriggers();
+}
+
 function switchAccount(acct, jumpLatestDay = true) {
   curAcct = acct;
   THEME = THEMES[acct] || THEMES.WED;
   applyTheme(acct);
   syncAcctButtons(acct);
+  closeInfoModal();
 
   if (!DATASETS[acct]) {
     DATA = null;
@@ -1068,6 +1163,7 @@ document.addEventListener("keydown", (e) => {
     drawer.classList.remove("open");
     regimePinned = false;
     regimeModal.classList.remove("show");
+    closeInfoModal();
   }
 });
 
@@ -1077,6 +1173,12 @@ function fmtNum(n, plus=false) {
   return (plus && n > 0) ? ("+" + s) : s;
 }
 
+function fmtSigned(n, dec=2, suffix="") {
+  if (n === null || n === undefined || Number.isNaN(n)) return "-";
+  const v = Number(n);
+  return (v > 0 ? "+" : "") + v.toFixed(dec) + suffix;
+}
+
 function formatBadgeHtml(lbl) {
   const parts = String(lbl || "").split("・");
   if (parts.length >= 2) {
@@ -1084,6 +1186,567 @@ function formatBadgeHtml(lbl) {
   }
   return `<span class="sig-l2">${lbl}</span>`;
 }
+
+/* === 科學化歷史刻度與基準比對分析引擎 === */
+function anchorRowHtml(items) {
+  return `<div class="im-anchor-grid">` + items.map(it =>
+    `<div class="im-anc"><div class="im-anc-k">${it.k}</div><div class="im-anc-v">${it.v}</div></div>`
+  ).join("") + `</div>`;
+}
+
+function weeklyBaselineCompareHtml(d, curVal, baseVal, fmtFn, diffFmtFn) {
+  if (!d.c_has_edate) {
+    return `<div class="im-sec"><div class="im-sec-lbl">基準日比對</div><div>本週期無進場基準日（元旦隔週空手）｜ 當下 (${d.d.slice(5)})：<b>${fmtFn(curVal)}</b></div></div>`;
+  }
+  if (d.d < d.c_edate) {
+    return `<div class="im-sec"><div class="im-sec-lbl">基準日比對</div><div>尚未抵達本週期進場基準日（預計 <b>${d.c_edate.slice(5)}</b>）｜ 目前盤前觀察 (${d.d.slice(5)})：<b>${fmtFn(curVal)}</b></div></div>`;
+  }
+  if (d.d === d.c_edate) {
+    return `<div class="im-sec"><div class="im-sec-lbl">基準日比對</div><div>今日 (<b>${d.d.slice(5)}</b>) 即為本週期進場基準日：<b>${fmtFn(curVal)}</b>（往後按 ▶ 鍵可追蹤與今日之變化差）</div></div>`;
+  }
+  const diff = (curVal !== null && curVal !== undefined && baseVal !== null && baseVal !== undefined)
+    ? (curVal - baseVal) : null;
+  const diffCls = diff > 0 ? "pos" : (diff < 0 ? "neg" : "");
+  return `
+    <div class="im-sec">
+      <div class="im-sec-lbl">進場基準日 (${d.c_edate.slice(5)}) vs. 當下選中日 (${d.d.slice(5)})</div>
+      <div class="im-comp-row">
+        <span>基準日：<b>${fmtFn(baseVal)}</b> ➔ 當下：<b>${fmtFn(curVal)}</b></span>
+        <span>區間變化：<b class="${diffCls}">${diff !== null ? diffFmtFn(diff) : "-"}</b></span>
+      </div>
+    </div>`;
+}
+
+function disciplineTagForWeekly(d) {
+  if (d.d < d.c_edate) return "目前尚未進入進場日，以上為盤前動態觀察。";
+  if (d.c_dir === "PUT") return "【持倉追蹤】基準日已建立 BUY PUT 部位，用來檢視空方籌碼是否持續兌現。";
+  if (d.c_dir === "CALL") return "【持倉追蹤】基準日已建立 BUY CALL 部位，用來檢視多方籌碼是否持續支撐。";
+  return "【紀律提醒】基準日未達進場條件（目前空手觀望），此變化僅供追蹤籌碼轉折、預判下週脈絡，勿盤中追單。";
+}
+
+function buildMetricAnalysis(key) {
+  if (!DATA) return null;
+  const d = DATA.days[curIdx];
+  const st = MACRO_STATUS || {};
+  const m = st.metrics || {};
+  const usDt = st.us_close_date ? st.us_close_date.slice(5) : "--";
+  const a = ANCHORS;
+
+  /* --- 1. 週選 TMF NET & 月選 TMF NET --- */
+  if (key === "W_TMF" || key === "M_TMF") {
+    const v = d.d_tmf;
+    let badge = "常態區間 (P25~P75)", badgeCls = "lv-norm";
+    if (v >= a.tmf.p90) { badge = "散戶極端狂多 (≥P90)"; badgeCls = "lv-ext"; }
+    else if (v >= a.tmf.p75) { badge = "散戶偏高接刀 (≥P75)"; badgeCls = "lv-high"; }
+    else if (v <= a.tmf.p10) { badge = "散戶極端殺出 (≤P10)"; badgeCls = "lv-good"; }
+    else if (v <= a.tmf.p25) { badge = "散戶偏空退場 (≤P25)"; badgeCls = "lv-low"; }
+
+    const gateTxt = curAcct === "WED"
+      ? "WED 硬門檻：<b>&gt; +20,000</b> 偏空做 Put ｜ <b>&lt; +10,000</b> 偏多做 Call"
+      : (curAcct === "FRI"
+        ? "FRI 硬門檻：<b>&gt; +30,000</b> 偏空條件之一 ｜ <b>&lt; +15,000</b> 偏多條件之一"
+        : "月選輔助指標（月選主控為總經燈號，不設 TMF 硬門檻）");
+
+    let concl = "";
+    if (key === "W_TMF") {
+      const diff = (d.d > d.c_edate && d.e_tmf !== null) ? (v - d.e_tmf) : 0;
+      let trendTxt = "散戶部位維持平穩";
+      if (d.d > d.c_edate) {
+        if (diff >= 5000) trendTxt = `進場基準日後散戶大舉加碼接刀 <b>${fmtNum(diff, true)} 口</b>，籌碼明顯更偏空`;
+        else if (diff <= -5000) trendTxt = `進場基準日後散戶停損退場 <b>${fmtNum(diff, true)} 口</b>，籌碼沉澱轉趨偏多`;
+        else trendTxt = `進場基準日後變動溫和（<b>${fmtNum(diff, true)} 口</b>）`;
+      }
+      const posTxt = v > 34383 ? "目前散戶多單已衝破歷史前 25% 擁擠區，容易成為法人空方收割對象。"
+        : (v < 10000 ? "目前散戶多單處於低水位，籌碼乾淨有利多方推進或嘎空。"
+        : "目前散戶水位落在中位數 (+20,245) 附近常態震盪。");
+      concl = `${trendTxt}。${posTxt}<br><span style="color:var(--muted);">${disciplineTagForWeekly(d)}</span>`;
+    } else {
+      concl = v > 34383
+        ? "微台散戶淨多單高於歷史 P75 (+34,383)，散戶接刀擁擠，若總經出現 H2/A3/S3 偏空訊號時勝率更佳。"
+        : (v < 10000 ? "微台散戶淨多單低於 +10,000，散戶保守退場，若總經綠燈 C3/B1 轉強時有利多頭波段。"
+        : "微台散戶淨部位落於歷史中位數 (+20,245) 附近常態區，中性看待。");
+    }
+
+    return {
+      title: `TMF NET・微台指散戶淨部位 (${d.d.slice(5)})`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義與專戶門檻</div>
+          <div>計算方式為「微台三大法人淨額取負值」，代表<b>散戶整體淨多空口數</b>（天然反指標：正越多越偏空）。<br>${gateTxt}</div>
+          ${anchorRowHtml([
+            { k: "偏空低檔 P25", v: fmtNum(a.tmf.p25, true) },
+            { k: "歷史中位 P50", v: fmtNum(a.tmf.p50, true) },
+            { k: "偏高接刀 P75", v: fmtNum(a.tmf.p75, true) },
+            { k: "極端狂多 P90", v: fmtNum(a.tmf.p90, true) }
+          ])}
+        </div>
+        ${key === "W_TMF" ? weeklyBaselineCompareHtml(d, v, d.e_tmf, x => fmtNum(x, true) + " 口", x => fmtNum(x, true) + " 口") : ""}
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 2. 週選 TMF 2D Δ --- */
+  if (key === "W_TMF2D") {
+    const v = d.d_tmf2d;
+    let badge = "溫和變動 (P25~P75)", badgeCls = "lv-norm";
+    if (v >= a.tmf2d.p90) { badge = "2日暴衝接刀 (≥P90)"; badgeCls = "lv-ext"; }
+    else if (v >= a.tmf2d.p75) { badge = "2日加速接刀 (≥P75)"; badgeCls = "lv-high"; }
+    else if (v <= a.tmf2d.p10) { badge = "2日恐慌急殺 (≤P10)"; badgeCls = "lv-good"; }
+    else if (v <= a.tmf2d.p25) { badge = "2日明顯退場 (≤P25)"; badgeCls = "lv-low"; }
+
+    const gateTxt = curAcct === "FRI"
+      ? "FRI 方案 B 硬門檻：<b>&gt; +12,000 口</b>（與 TMF &gt; 30k 並列觸發條件，精準壓在 P75）"
+      : "WED 為參考動能指標（不設硬門檻）；可比照 FRI <b>&gt; +12,000</b> 作為極端加速基準";
+
+    let concl = "";
+    if (v >= a.tmf2d.p75) {
+      concl = `當下 2 日增減達 <b>${fmtNum(v, true)} 口</b>，已衝破歷史 P75 (+12,400) 極端接刀區！代表散戶這兩天正加速逢低接多，若外資同步加碼 Put，法人準備向下收割的機率大增。`;
+    } else if (v <= a.tmf2d.p25) {
+      concl = `當下 2 日增減達 <b>${fmtNum(v, true)} 口</b>（跌破 P25 -12,205），代表散戶近兩天正在快速砍倉認賠或追空，籌碼迅速洗清，留意空單逢低止跌或法人反向嘎空。`;
+    } else {
+      concl = `當下 2 日增減 <b>${fmtNum(v, true)} 口</b> 落於歷史常態區（中位數約 +1,948、兩日震幅中位數 ±12,354），散戶短線進出尚未出現極端搶單速度。`;
+    }
+    if (d.d > d.c_edate && d.e_tmf2d !== null) {
+      const diff = v - d.e_tmf2d;
+      if (d.e_tmf2d < a.tmf2d.p75 && v >= a.tmf2d.p75) {
+        concl = `<b>[速度轉折警報]</b> 從基準日溫和水位 (${fmtNum(d.e_tmf2d, true)}) 暴衝至當下 <b>${fmtNum(v, true)}</b>（淨加速 ${fmtNum(diff, true)}），已衝破 P75 極端接刀區，空方籌碼力道顯著轉強！`;
+      }
+    }
+    concl += `<br><span style="color:var(--muted);">${disciplineTagForWeekly(d)}</span>`;
+
+    return {
+      title: `TMF 2D Δ・散戶近 2 日增減速度 (${d.d.slice(5)})`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義與專戶門檻</div>
+          <div>今日 TMF NET 減去 2 個交易日前的 TMF NET，衡量散戶接刀或殺出的「短線加速度」。<br>${gateTxt}</div>
+          ${anchorRowHtml([
+            { k: "急殺退場 P25", v: fmtNum(a.tmf2d.p25, true) },
+            { k: "歷史中位 P50", v: fmtNum(a.tmf2d.p50, true) },
+            { k: "加速接刀 P75", v: fmtNum(a.tmf2d.p75, true) },
+            { k: "極端狂買 P90", v: fmtNum(a.tmf2d.p90, true) }
+          ])}
+        </div>
+        ${weeklyBaselineCompareHtml(d, v, d.e_tmf2d, x => fmtNum(x, true) + " 口", x => fmtNum(x, true) + " 口")}
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 3. 週選 外資買(總 / PutOI 或 CallOI 億) --- */
+  if (key === "W_FBUY") {
+    const tot = d.d_fbuy ?? 0, poib = d.d_fpoib ?? 0, coib = d.d_fcoib ?? 0;
+    const isCallShow = (d.d >= d.c_edate && d.c_dir === "CALL") || (d.d_dir !== "PUT" && d.d_tmf < 15000);
+    const sideVal = isCallShow ? coib : poib;
+    const sideBase = isCallShow ? d.e_fcoib : d.e_fpoib;
+    const sideName = isCallShow ? "Call 買方留倉" : "Put 買方留倉";
+    const sideAnc = isCallShow ? a.fcoib : a.fpoib;
+
+    let badge = "常態布局", badgeCls = "lv-norm";
+    if (poib >= a.fpoib.p90 || tot >= a.fbuy.p90) { badge = "外資重金押注 (≥P90)"; badgeCls = "lv-ext"; }
+    else if (poib >= a.fpoib.p75 || tot >= a.fbuy.p75) { badge = "外資買盤偏強 (≥P75)"; badgeCls = "lv-high"; }
+    else if (tot <= a.fbuy.p10) { badge = "買方冷清縮手 (≤P10)"; badgeCls = "lv-low"; }
+
+    const gateTxt = curAcct === "FRI"
+      ? "FRI 方案 B 硬門檻：當日總買方 <b>&gt; 8.5 億</b> 且 Put 買方留倉 <b>&gt; 4.0 億</b>"
+      : "WED 為參考指標；對照 FRI 標準，外資 Put 留倉 <b>&gt; 4.0 億</b>（高於中位 3.55 億）才算真金白銀看空";
+
+    let concl = "";
+    const totTag = tot >= a.fbuy.p90 ? `當日買方總額 <b>${tot.toFixed(2)}億</b> 衝破歷史 P90 大量`
+      : (tot > 8.5 ? `當日買方總額 <b>${tot.toFixed(2)}億</b> 屬常態活絡水位（中位 11.5億）`
+      : `當日買方總額僅 <b>${tot.toFixed(2)}億</b>，低於 8.5 億偏冷清`);
+    const putTag = poib >= a.fpoib.p75 ? `Put 買方留倉高達 <b>${poib.toFixed(2)}億</b>（衝破 P75 重兵線 6.87億），外資明顯砸重金留倉避險/狙擊下跌`
+      : (poib > 4.0 ? `Put 買方留倉 <b>${poib.toFixed(2)}億</b> 已跨過 4.0 億及格線`
+      : `Put 買方留倉 <b>${poib.toFixed(2)}億</b> 尚未過 4.0 億門檻（貼近中位 3.55億），外資空方火力尚屬保守`);
+    concl = `${totTag}；目前 Put 留倉 ${poib.toFixed(2)}億 / Call 留倉 ${coib.toFixed(2)}億。${putTag}。`;
+    if (d.d > d.c_edate && d.e_fpoib !== null && (poib - d.e_fpoib) >= 1.5) {
+      concl += ` <b>基準日後 Put 留倉大增 +${(poib - d.e_fpoib).toFixed(2)} 億</b>，空方保護/做空意圖持續升溫！`;
+    }
+    concl += `<br><span style="color:var(--muted);">${disciplineTagForWeekly(d)}</span>`;
+
+    return {
+      title: `外資買方金額（當日總買 / ${sideName}・${d.d.slice(5)}）`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義與專戶門檻</div>
+          <div>前半為外資當日選擇權買方總成交金額（Call+Put）；後半為留倉買方未平倉金額（確認外資是否真金白銀留倉賭方向）。<br>${gateTxt}</div>
+          ${anchorRowHtml([
+            { k: "總買中位 P50", v: a.fbuy.p50.toFixed(2) + "億" },
+            { k: "總買大量 P90", v: a.fbuy.p90.toFixed(2) + "億" },
+            { k: `${sideName}中位`, v: sideAnc.p50.toFixed(2) + "億" },
+            { k: `${sideName} P75`, v: sideAnc.p75.toFixed(2) + "億" }
+          ])}
+        </div>
+        ${weeklyBaselineCompareHtml(d, sideVal, sideBase, x => (x !== null && x !== undefined ? x.toFixed(2) + " 億" : "-"), x => fmtSigned(x, 2, " 億"))}
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 4. 週選 外資 OI (C-P 淨金額) --- */
+  if (key === "W_FOI") {
+    const vB = (d.d_foi !== null && d.d_foi !== undefined) ? (d.d_foi / 100000.0) : 0;
+    const baseB = (d.e_foi !== null && d.e_foi !== undefined) ? (d.e_foi / 100000.0) : null;
+    let badge = "中性偏平衡 (P25~P75)", badgeCls = "lv-norm";
+    if (vB >= a.foi_b.p90) { badge = "極端偏多結構 (≥P90)"; badgeCls = "lv-ext"; }
+    else if (vB >= a.foi_b.p75) { badge = "明顯偏多結構 (≥P75)"; badgeCls = "lv-good"; }
+    else if (vB <= a.foi_b.p10) { badge = "極端偏空結構 (≤P10)"; badgeCls = "lv-ext"; }
+    else if (vB <= a.foi_b.p25) { badge = "偏空結構 (≤P25)"; badgeCls = "lv-high"; }
+
+    const gateTxt = curAcct === "FRI"
+      ? "FRI Buy Call 硬門檻：<b>&gt; 0</b>（Call 未平倉淨金額大於 Put，即正數偏多）"
+      : "WED 為參考結構指標（歷史中位數僅 +0.27 億，超過 +5.83 億即為歷史前 10% 極端偏多）";
+
+    let concl = "";
+    if (vB >= a.foi_b.p90) {
+      concl = `當下淨金額高達 <b>${fmtSigned(vB, 2, " 億")}</b>（遠超 P90 極端線 +5.83 億），外資整體選擇權留倉極度偏多！`;
+    } else if (vB >= a.foi_b.p75) {
+      concl = `當下淨金額為 <b>${fmtSigned(vB, 2, " 億")}</b>（高於 P75 +2.39 億），外資結構仍維持偏多優勢。`;
+    } else if (vB <= a.foi_b.p25) {
+      concl = `當下淨金額為 <b>${fmtSigned(vB, 2, " 億")}</b>（低於 P25 -2.17 億），外資整體選擇權結構已轉向偏空防守。`;
+    } else {
+      concl = `當下淨金額 <b>${fmtSigned(vB, 2, " 億")}</b> 落於中位數 (+0.27 億) 附近，多空淨留倉相對均衡。`;
+    }
+    if (d.d > d.c_edate && baseB !== null) {
+      const diff = vB - baseB;
+      if (diff <= -3.0) concl += ` <b>[結構急降溫]</b> 較基準日 (${fmtSigned(baseB, 2, "億")}) 大幅撤退 <b>${fmtSigned(diff, 2, " 億")}</b>，外資多方淨優勢正在快速消退！`;
+      else if (diff >= 3.0) concl += ` <b>[結構大幅翻多]</b> 較基準日 (${fmtSigned(baseB, 2, "億")}) 暴增 <b>${fmtSigned(diff, 2, " 億")}</b>，外資多單力量強勢墊高！`;
+    }
+    concl += `<br><span style="color:var(--muted);">${disciplineTagForWeekly(d)}</span>`;
+
+    return {
+      title: `外資 OI (C-P 淨金額・${d.d.slice(5)})`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義與單位自動換算</div>
+          <div>外資 Call 未平倉淨金額減去 Put 未平倉淨金額（原始單位：千元；當下換算約 <b class="${vB>=0?'pos':'neg'}">${fmtSigned(vB, 2, " 億元")}</b>）。<br>${gateTxt}</div>
+          ${anchorRowHtml([
+            { k: "偏空線 P25", v: "-2.17億" },
+            { k: "歷史中位 P50", v: "+0.27億" },
+            { k: "偏多線 P75", v: "+2.39億" },
+            { k: "極端偏多 P90", v: "+5.83億" }
+          ])}
+        </div>
+        ${weeklyBaselineCompareHtml(d, vB, baseB, x => (x !== null && x !== undefined ? fmtSigned(x, 2, " 億") : "-"), x => fmtSigned(x, 2, " 億"))}
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 5. 週選 PUT#2 IV & 月選 PUT#1 IV --- */
+  if (key === "W_PIV" || key === "M_PIV") {
+    const v = d.d_piv;
+    const isMon = (key === "M_PIV");
+    const anc = isMon ? a.piv_mon : (curAcct === "FRI" ? a.piv_fri : a.piv_wed);
+    const gateLim = isMon ? 43.0 : (curAcct === "WED" ? 40.0 : null);
+
+    let badge = "常態定價 (P25~P75)", badgeCls = "lv-norm";
+    if (v !== null) {
+      if (v >= anc.p90) { badge = "極端高溢價 (≥P90)"; badgeCls = "lv-ext"; }
+      else if (v >= anc.p75) { badge = "高溢價偏貴 (≥P75)"; badgeCls = "lv-high"; }
+      else if (v <= anc.p25) { badge = "低 IV 便宜區 (≤P25)"; badgeCls = "lv-good"; }
+    }
+
+    const gateTxt = isMon
+      ? "月選 Buy Put 門檻：<b>&lt; 43.0%</b>（≥43% 權利金過貴易遭 IV Crush 反噬）"
+      : (curAcct === "WED"
+        ? "WED Buy Put 硬門檻：<b>≤ 40.0%</b>（固定追蹤第 2 檔 Put 的 IV，超過 40% 即觸發高 IV 濾網停手）"
+        : "FRI 方案 B <b>不設 IV 上限</b>（改由外資 8.5 億＋Put 留倉 4.0 億雙重把關），此處提供權利金貴賤參考");
+
+    let concl = "";
+    if (v === null) {
+      concl = "當日該履約價無有效報價（或已近結算無時間價值），請改參考候選表其他檔位。";
+    } else if (gateLim !== null && v > gateLim) {
+      concl = `當下 IV 高達 <b>${v.toFixed(1)}%</b>，已超過 ${gateLim.toFixed(1)}% 警戒上限！買方權利金灌水嚴重，在橫盤或跌勢減緩時極易發生「看對方向卻輸掉時間價值與 IV 收斂」的風險。`;
+    } else if (v <= anc.p25) {
+      concl = `當下 IV 僅 <b>${v.toFixed(1)}%</b>（低於歷史 P25 ${anc.p25}% 便宜區），選擇權定價非常便宜，一旦行情發動，買方槓桿爆發力極佳。`;
+    } else {
+      concl = `當下 IV 為 <b>${v.toFixed(1)}%</b>（貼近歷史中位 ${anc.p50}%），定價處於合理範圍${gateLim ? `且未超過 ${gateLim}% 上限` : ""}。`;
+    }
+    if (!isMon) concl += `<br><span style="color:var(--muted);">${disciplineTagForWeekly(d)}</span>`;
+
+    return {
+      title: `${isMon ? "PUT#1 IV・月選主力 Put 隱含波動率" : "PUT#2 IV・週選 Put#2 隱含波動率"} (${d.d.slice(5)})`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義與專戶門檻</div>
+          <div>以 Black-76 模型反推推薦 Put 履約價之隱含波動率（衡量買方權利金貴不貴）。<br>${gateTxt}</div>
+          ${anchorRowHtml([
+            { k: "便宜區 P25", v: anc.p25.toFixed(1) + "%" },
+            { k: "歷史中位 P50", v: anc.p50.toFixed(1) + "%" },
+            { k: "偏貴區 P75", v: anc.p75.toFixed(1) + "%" },
+            { k: "恐慌極端 P90", v: anc.p90.toFixed(1) + "%" }
+          ])}
+        </div>
+        ${!isMon ? weeklyBaselineCompareHtml(d, v, d.e_piv, x => (x !== null && x !== undefined ? x.toFixed(1) + "%" : "-"), x => fmtSigned(x, 1, "%")) : ""}
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 6. 月選 主盯月合約 --- */
+  if (key === "M_CONTRACT") {
+    const badge = d.rolled ? "已自動換盯次月" : "鎖定近月合約";
+    const badgeCls = d.rolled ? "lv-high" : "lv-good";
+    const concl = d.rolled
+      ? `近月合約僅剩 <b>${d.near_dte ?? "-"} 天</b>（已 ≤ 15 天紅線），系統已自動將戰術焦點切換至次月 <b>${d.curr} (D${d.dte})</b>，確保擁有 25～45 天波段跑道，避免末期時間價值急遽蒸發。`
+      : `目前近月合約 <b>${d.curr}</b> 尚餘 <b>${d.dte} 天</b>（大於 15 天換月線），時間價值損耗尚屬平緩，可安心以該月份進行波段卡位與 5x/10x/15x 分批停利。`;
+    return {
+      title: `主盯月合約・自動換月跑道控管 (${d.d.slice(5)})`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">合約切換鐵律</div>
+          <div>月選波段目標跑道為 <b>DTE 25～35 天</b>；只要近月剩餘天數 <b>≤ 15 天</b>，系統自動改盯次月合約。<br>近月合約：<b>${d.near}</b> (D${d.near_dte ?? "-"}) ｜ 次月合約：<b>${d.next}</b> (D${d.next_dte ?? "-"})</div>
+        </div>
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 7. 月選 費半10D / 剪刀差 --- */
+  if (key === "M_SOX") {
+    const sox10 = m.sox_10d_pct, scis10 = m.scissor_10d;
+    let badge = "美台同步常態", badgeCls = "lv-norm";
+    if (sox10 !== undefined && scis10 !== undefined) {
+      if (sox10 <= -10 && scis10 <= -5) { badge = "S3 費半領跌觸發區"; badgeCls = "lv-ext"; }
+      else if (sox10 >= 10 && scis10 >= 5) { badge = "C3 費半噴射觸發區"; badgeCls = "lv-good"; }
+      else if (Math.abs(scis10) >= 5) { badge = "美台乖離擴大 (≥P85)"; badgeCls = "lv-high"; }
+    }
+    let concl = "目前讀取最新美股收盤總經快照，費半與台股近 10 日表現未達 ±10%／±5% 的極端拉開門檻。";
+    if (sox10 !== undefined && scis10 !== undefined) {
+      if (sox10 <= -10 && scis10 <= -5) {
+        concl = `費半 10 日暴跌 <b>${sox10.toFixed(1)}%</b> 且落後台股達 <b>${scis10.toFixed(1)}%</b>，已雙雙突破歷史 P10 極端門檻，滿足 S3 費半領跌狙擊條件（需搭配台股未跌破 -12%）。`;
+      } else if (sox10 >= 10 && scis10 >= 5) {
+        concl = `費半 10 日強噴 <b>+${sox10.toFixed(1)}%</b> 且領先台股 <b>+${scis10.toFixed(1)}%</b>（超越歷史 P90），若無 Y1 黃燈警戒且 VIX &lt; 25，即符合 C3 追多訊號。`;
+      } else if (scis10 >= 5) {
+        concl = `費半近 10 日跑贏台股 <b>+${scis10.toFixed(1)}%</b>（高於歷史 P75 +3.61%），美股強勢拉開正剪刀差，留意台股是否補漲（須同時確認總經未亮 Y1 黃燈）。`;
+      } else if (scis10 <= -5) {
+        concl = `費半近 10 日落後台股 <b>${scis10.toFixed(1)}%</b>（低於歷史 P25 -2.80%），美股轉弱拉開負剪刀差，須防範台股隨後補跌風險。`;
+      } else {
+        concl = `費半 10 日 <b>${fmtSigned(sox10, 1, "%")}</b>、10 日剪刀差 <b>${fmtSigned(scis10, 1, "%")}</b>，雙雙落於近 2 年常態區間內，美台走勢未見極端領先或落後乖離。`;
+      }
+    }
+    return {
+      title: `費半10D / 剪刀差（美股最新日 ${usDt}）`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義與總經觸發線（註：此為 Macro-radar 最新單日美股快照）</div>
+          <div><b>費半 10D</b>：費城半導體近 10 交易日漲跌幅 ｜ <b>剪刀差</b>：費半 10D 減去台股 10D 漲跌幅。<br>S3 空方狙擊門檻：費半 <b>≤ -10%</b> 且剪刀差 <b>≤ -5%</b> ｜ C3 多方門檻：費半 <b>≥ +10%</b> 且剪刀差 <b>≥ +5%</b></div>
+          ${anchorRowHtml([
+            { k: "費半10D P10", v: a.sox10.p10 + "%" },
+            { k: "費半10D 中位", v: "+" + a.sox10.p50 + "%" },
+            { k: "剪刀差 P10", v: a.scis10.p10 + "%" },
+            { k: "剪刀差 P90", v: "+" + a.scis10.p90 + "%" }
+          ])}
+        </div>
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 8. 月選 VIX / 距台股1Y高 --- */
+  if (key === "M_VIXDD") {
+    const vixV = m.vix, twDd = m.taiex_dd;
+    let badge = "安全觀測區", badgeCls = "lv-norm";
+    if (vixV >= 30 || twDd <= -12) { badge = "已觸發防追空安全閥"; badgeCls = "lv-ext"; }
+    else if (vixV >= 25) { badge = "VIX 偏高警戒 (≥P90)"; badgeCls = "lv-high"; }
+    else if (vixV <= a.vix.p50 && twDd > -8.08) { badge = "低波安全軌道"; badgeCls = "lv-good"; }
+
+    let concl = "讀取最新總經 VIX 與台股 1 年高點回檔數據中。";
+    if (vixV !== undefined && twDd !== undefined) {
+      const vixTxt = vixV >= 30 ? `VIX 飆高至 <b>${vixV.toFixed(1)}</b>（突破 30 恐慌閘門）`
+        : (vixV >= 25 ? `VIX 處於 <b>${vixV.toFixed(1)}</b>（已跨過近 2 年 P90 線 24.68，屬高波動警戒）`
+        : `VIX 為 <b>${vixV.toFixed(1)}</b>（貼近近 2 年中位 17.37，尚在 &lt;25 安全軌內）`);
+      const ddTxt = twDd <= -12.0
+        ? `但台股已從近 1 年最高點回檔達 <b>${twDd.toFixed(1)}%</b>（遠深於 P25 -8.08% 且已跌破 <b>-12.0% 防追空安全閥</b>，屬近兩年最深前 10%～5% 區間），因此系統禁止再開新空方狙擊單，避免殺在阿呆谷！`
+        : (twDd <= -8.08
+          ? `台股距 1 年高點回檔 <b>${twDd.toFixed(1)}%</b>（深於 P25 -8.08%），雖尚未觸及 -12% 紅線但已進入明顯修正帶。`
+          : `台股距 1 年高點僅回檔 <b>${twDd.toFixed(1)}%</b>（貼近中位 -4.43% 正常區），上方若出現空方訊號仍有足夠下跌肉量。`);
+      concl = `${vixTxt}；${ddTxt}`;
+    }
+    return {
+      title: `VIX / 距台股1Y高（美股最新日 ${usDt}）`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義與安全閥門檻（1,300 天預熱校準座標）</div>
+          <div><b>VIX</b>：美股恐慌指數（<b>&lt; 25</b> 追多安全、<b>&lt; 30</b> 允許空方狙擊）。<br><b>距台股 1Y 高</b>：台股加權指數距離「過去 252 交易日（約 1 年）最高收盤價」之回檔幅度（<b>&gt; -12.0%</b> 才允許開空，防跌深追空）。</div>
+          ${anchorRowHtml([
+            { k: "VIX 中位 P50", v: a.vix.p50.toFixed(2) },
+            { k: "VIX P90", v: a.vix.p90.toFixed(2) },
+            { k: "1Y回檔中位", v: a.twdd.p50.toFixed(2) + "%" },
+            { k: "1Y深跌 P10", v: a.twdd.p10.toFixed(2) + "%" }
+          ])}
+        </div>
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 9. 底部狀態列：TXF C --- */
+  if (key === "B_TXFC") {
+    const kObj = klineByDate[d.d] || {};
+    const chgStr = kObj.chg !== undefined ? `${kObj.chg >= 0 ? "+" : ""}${kObj.chg} (${kObj.chg_pct}%)` : "-";
+    return {
+      title: `TXF C・台指期日盤收盤價 (${d.d.slice(5)})`,
+      badge: `當日漲跌 ${chgStr}`, badgeCls: (kObj.chg || 0) >= 0 ? "lv-good" : "lv-high",
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義</div>
+          <div>台指期貨近月主力合約當日一般交易時段（日盤）收盤指數：<b>${d.fut.toLocaleString()} 點</b>。<br>此位置即為下方 OI 牆圖表中的<b>垂直虛線</b>座標，也是計算候選履約價價內外（%）與 Black-76 隱含波動率（IV）的基準現貨/期貨價 F。</div>
+        </div>
+        <div class="im-conclusion"><b>當日走勢：</b>開 ${kObj.o ? kObj.o.toLocaleString() : "-"} ｜ 高 ${kObj.h ? kObj.h.toLocaleString() : "-"} ｜ 低 ${kObj.l ? kObj.l.toLocaleString() : "-"} ｜ 收 <b>${d.fut.toLocaleString()}</b>（ATM IV：${kObj.iv ?? "-"}%）。</div>
+      `
+    };
+  }
+
+  /* --- 10. 底部狀態列：WK RNG / MTH RNG --- */
+  if (key === "B_WKRNG") {
+    const isMon = (curAcct === "MON");
+    const rngA = isMon ? a.rng_mon : (curAcct === "FRI" ? a.rng_fri : a.rng_wed);
+    const pct = d.wk_pct, pts = d.wk_pts;
+    let badge = "常態震盪區 (P25~P75)", badgeCls = "lv-norm";
+    if (pct >= rngA.p90_pct) { badge = "極端超大震幅 (≥P90)"; badgeCls = "lv-ext"; }
+    else if (pct >= rngA.p75_pct) { badge = "震幅偏大展開 (≥P75)"; badgeCls = "lv-high"; }
+    else if (pct <= rngA.p25_pct) { badge = "低檔壓縮蓄力 (≤P25)"; badgeCls = "lv-low"; }
+
+    const concl = pct >= rngA.p75_pct
+      ? `本週期累積高低震幅已達 <b>${pts.toLocaleString()} 點 (${pct}%)</b>，突破歷史 P75 (${rngA.p75_pct}%)，代表大波動行情已經展開一段，若要新追價須留意是否接近力竭。`
+      : (pct <= rngA.p25_pct
+        ? `本週期目前累積震幅僅 <b>${pts.toLocaleString()} 點 (${pct}%)</b>（低於 P25 ${rngA.p25_pct}% 壓縮區），盤面仍在小區間蓄勢壓縮，後續要特別留意是否出現放量突破。`
+        : `本週期累積震幅 <b>${pts.toLocaleString()} 點 (${pct}%)</b> 落於歷史常態中位數 (${rngA.p50_pts.toLocaleString()} 點 / ${rngA.p50_pct}%) 附近。`);
+
+    return {
+      title: `${isMon ? "MTH RNG・整月" : "WK RNG・整週"}累積高低震幅 (${d.cid})`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義</div>
+          <div>本週期開倉至今「最高點 (${d.hi.toLocaleString()}) − 最低點 (${d.lo.toLocaleString()})」的總點數與百分比——<b>即下方 OI 牆底部的鮮黃色粗橫線寬度</b>。</div>
+          ${anchorRowHtml([
+            { k: "壓縮區 P25", v: `${rngA.p25_pts.toLocaleString()} / ${rngA.p25_pct}%` },
+            { k: "整期中位 P50", v: `${rngA.p50_pts.toLocaleString()} / ${rngA.p50_pct}%` },
+            { k: "大波動 P75", v: `${rngA.p75_pts.toLocaleString()} / ${rngA.p75_pct}%` },
+            { k: "極端 P90", v: `${rngA.p90_pts.toLocaleString()} / ${rngA.p90_pct}%` }
+          ])}
+        </div>
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+
+  /* --- 11. 底部狀態列：PCR (OI) --- */
+  if (key === "B_PCR") {
+    const v = d.pcr;
+    let badge = "中性支撐區 (P25~P75)", badgeCls = "lv-norm";
+    if (v >= a.pcr.p90) { badge = "極端偏多支撐 (≥P90)"; badgeCls = "lv-good"; }
+    else if (v >= a.pcr.p75) { badge = "下檔支撐偏強 (≥P75)"; badgeCls = "lv-good"; }
+    else if (v <= a.pcr.p10) { badge = "極端低檔脆弱 (≤P10)"; badgeCls = "lv-ext"; }
+    else if (v <= a.pcr.p25) { badge = "支撐偏弱偏空 (≤P25)"; badgeCls = "lv-high"; }
+
+    const concl = v <= a.pcr.p10
+      ? `Put/Call 未平倉比僅 <b>${v}%</b>，掉入歷史前 10% 極端低檔（P10 = 56.5%）！代表市場賣 Put 撐盤意願極薄、或上方 Call 蓋頭壓力極重，盤勢結構偏弱脆弱。`
+      : (v >= a.pcr.p75
+        ? `Put/Call 未平倉比高達 <b>${v}%</b>（高於 P75 142.1%），莊家大量賣 Put 護盤提供下檔支撐，多頭防守力道強。`
+        : `Put/Call 未平倉比為 <b>${v}%</b>（歷史中位數 112.7%），多空莊家未平倉比例處於正常區間。`);
+
+    return {
+      title: `PCR (OI)・買賣權未平倉量比率 (${d.d.slice(5)})`,
+      badge, badgeCls,
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">指標定義</div>
+          <div>台指選全市場「Put 未平倉總量 ÷ Call 未平倉總量」百分比（莊家習慣 Sell Put 撐盤、Sell Call 壓盤，數值越高通常下檔支撐越厚）。</div>
+          ${anchorRowHtml([
+            { k: "極端低檔 P10", v: a.pcr.p10 + "%" },
+            { k: "偏弱區 P25", v: a.pcr.p25 + "%" },
+            { k: "歷史中位 P50", v: a.pcr.p50 + "%" },
+            { k: "強支撐 P75", v: a.pcr.p75 + "%" }
+          ])}
+        </div>
+        <div class="im-conclusion"><b>系統判讀：</b>${concl}</div>
+      `
+    };
+  }
+  return null;
+}
+
+function renderInfoModal(key, isBottom) {
+  const res = buildMetricAnalysis(key);
+  if (!res) return;
+  activeMetricKey = key;
+  activeMetricIsBottom = isBottom;
+  infoModal.classList.toggle("bottom-pos", !!isBottom);
+  document.getElementById("imTitle").innerHTML = `${res.title} <span class="im-badge ${res.badgeCls}">${res.badge}</span>`;
+  document.getElementById("imPinHint").textContent = infoPinned
+    ? "📌 已釘選（按 ◀ ▶ 方向鍵切換交易日，分析會即時更新・按 Esc 或空白處關閉）"
+    : "滑過預覽・點擊指標可釘選（釘選後按 ◀ ▶ 方向鍵可即時比對每日演變）";
+  document.getElementById("imBody").innerHTML = res.html;
+  infoModal.classList.add("show");
+  syncPinnedTriggers();
+}
+
+function syncPinnedTriggers() {
+  document.querySelectorAll(".metric-trigger").forEach(el => {
+    el.classList.toggle("pinned", infoPinned && el.dataset.mkey === activeMetricKey);
+  });
+}
+
+function bindMetricTriggers(container) {
+  container.querySelectorAll(".metric-trigger").forEach(el => {
+    const key = el.dataset.mkey;
+    const isBottom = el.dataset.mpos === "bottom";
+    el.onmouseenter = () => {
+      clearTimeout(infoHoverTimer);
+      if (!infoPinned) {
+        if (!regimePinned) regimeModal.classList.remove("show");
+        renderInfoModal(key, isBottom);
+      }
+    };
+    el.onmouseleave = () => {
+      if (!infoPinned) {
+        infoHoverTimer = setTimeout(() => {
+          if (!infoPinned && !infoModal.matches(":hover")) {
+            infoModal.classList.remove("show");
+            activeMetricKey = null;
+          }
+        }, 140);
+      }
+    };
+    el.onclick = (e) => {
+      e.stopPropagation();
+      if (infoPinned && activeMetricKey === key) {
+        closeInfoModal();
+      } else {
+        regimePinned = false;
+        regimeModal.classList.remove("show");
+        infoPinned = true;
+        renderInfoModal(key, isBottom);
+      }
+    };
+  });
+}
+
+infoModal.onmouseenter = () => clearTimeout(infoHoverTimer);
+infoModal.onmouseleave = () => {
+  if (!infoPinned) {
+    infoHoverTimer = setTimeout(() => {
+      if (!infoPinned) {
+        infoModal.classList.remove("show");
+        activeMetricKey = null;
+      }
+    }, 120);
+  }
+};
+document.getElementById("imCloseBtn").onclick = closeInfoModal;
 
 function renderMonthlyTactical() {
   const d = DATA.days[curIdx];
@@ -1160,20 +1823,22 @@ function renderMonthlyTactical() {
   const twDd = (m.taiex_dd !== undefined && m.taiex_dd !== null) ? `${Number(m.taiex_dd).toFixed(1)}%` : "-";
   const pivCls = (d.d_piv !== null && d.d_piv >= 43) ? "pos" : "neg";
 
-  document.getElementById("tacticalCard").innerHTML = `
+  const card = document.getElementById("tacticalCard");
+  card.innerHTML = `
     <div class="sig-badge ${badgeCls}">${formatBadgeHtml(lbl)}</div>
     <div class="tac-right">
       <div class="tac-metrics">
-        <div class="tm-item"><span class="tm-k">主盯月合約</span><span class="tm-v neu">${d.curr} (D${d.dte})</span></div>
-        <div class="tm-item"><span class="tm-k">費半10D / 剪刀差</span><span class="tm-v">${sox10} / ${scis10}</span></div>
-        <div class="tm-item"><span class="tm-k">VIX / 距高點</span><span class="tm-v">${vixV} / ${twDd}</span></div>
-        <div class="tm-item"><span class="tm-k">TMF NET</span><span class="tm-v ${d.d_tmf>20000?'neg':(d.d_tmf<10000?'pos':'')}">${fmtNum(d.d_tmf, true)}</span></div>
-        <div class="tm-item"><span class="tm-k">PUT#1 IV</span><span class="tm-v ${pivCls}">${d.d_piv !== null ? d.d_piv.toFixed(1)+"%" : "-"}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="M_CONTRACT" data-mpos="top" title="滑過或點擊查看合約換月規則"><span class="tm-k">主盯月合約</span><span class="tm-v neu">${d.curr} (D${d.dte})</span></div>
+        <div class="tm-item metric-trigger" data-mkey="M_SOX" data-mpos="top" title="滑過或點擊查看費半10D與剪刀差歷史錨點"><span class="tm-k">費半10D / 剪刀差</span><span class="tm-v">${sox10} / ${scis10}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="M_VIXDD" data-mpos="top" title="滑過或點擊查看 VIX 與台股1年高點回檔座標"><span class="tm-k">VIX / 距台股1Y高</span><span class="tm-v">${vixV} / ${twDd}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="M_TMF" data-mpos="top" title="滑過或點擊查看微台散戶淨口數歷史座標"><span class="tm-k">TMF NET</span><span class="tm-v ${d.d_tmf>20000?'neg':(d.d_tmf<10000?'pos':'')}">${fmtNum(d.d_tmf, true)}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="M_PIV" data-mpos="top" title="滑過或點擊查看 PUT#1 IV 歷史貴賤刻度"><span class="tm-k">PUT#1 IV</span><span class="tm-v ${pivCls}">${d.d_piv !== null ? d.d_piv.toFixed(1)+"%" : "-"}</span></div>
       </div>
       <div class="tp-main">${row2Html}</div>
       <div class="tp-sub">${row3Html}</div>
     </div>
   `;
+  bindMetricTriggers(card);
 }
 
 function renderTactical() {
@@ -1186,13 +1851,22 @@ function renderTactical() {
   const tierRaw = showCycle ? d.c_tier_raw : d.d_tier_raw;
   const dir     = showCycle ? d.c_dir      : d.d_dir;
   let   lbl     = showCycle ? d.c_lbl      : d.d_lbl;
-  const tmfN    = showCycle ? d.e_tmf      : d.d_tmf;
-  const tmf2    = showCycle ? d.e_tmf2d    : d.d_tmf2d;
-  const fbuy    = showCycle ? d.e_fbuy     : d.d_fbuy;
-  const fpoib   = showCycle ? d.e_fpoib    : d.d_fpoib;
-  const fcoib   = showCycle ? d.e_fcoib    : d.d_fcoib;
-  const foi     = showCycle ? d.e_foi      : d.d_foi;
-  const piv     = showCycle ? d.e_piv      : d.d_piv;
+
+  /* === 上方 5 格一律顯示選中當日最新數據（d_*），與底部狀態列同步；基準日改於分析彈窗比對 === */
+  const tmfN  = d.d_tmf;
+  const tmf2  = d.d_tmf2d;
+  const fbuy  = d.d_fbuy;
+  const fpoib = d.d_fpoib;
+  const fcoib = d.d_fcoib;
+  const foi   = d.d_foi;
+  const piv   = d.d_piv;
+
+  /* 濾網提示仍依左側訊號所使用的進場基準狀態判定 */
+  const sigTmfN = showCycle ? d.e_tmf : d.d_tmf;
+  const sigTmf2 = showCycle ? d.e_tmf2d : d.d_tmf2d;
+  const sigFbuy = showCycle ? d.e_fbuy : d.d_fbuy;
+  const sigFpoib = showCycle ? d.e_fpoib : d.d_fpoib;
+  const sigPiv  = showCycle ? d.e_piv : d.d_piv;
 
   let badgeCls = "sig-wait";
   if (tier === "TIER2") badgeCls = "sig-tier2";
@@ -1245,25 +1919,25 @@ function renderTactical() {
     row3Html = `${timingStr} ｜ ${d.c_m3 || "抱至結算日"} ｜ 試算(${budgetW}萬): <span class="${pnlCls}" style="font-weight:800;">${fmtNum(scaledPnl, true)} 元</span> (${d.c_mult}x)${fwWarn}`;
   } else {
     const isFilteredIv = (tier !== "MONTHLY_SKIP") && (
-      tierRaw === "FILTERED_IV" || (curAcct === "WED" && tmfN !== null && tmfN > 20000 && piv !== null && piv > 40)
+      tierRaw === "FILTERED_IV" || (curAcct === "WED" && sigTmfN !== null && sigTmfN > 20000 && sigPiv !== null && sigPiv > 40)
     );
     const isFilteredPoib = (tier !== "MONTHLY_SKIP") && (
-      tierRaw === "FILTERED_POIB" || (curAcct === "FRI" && fbuy !== null && fbuy > 8.5 && ((tmfN !== null && tmfN > 30000) || (tmf2 !== null && tmf2 > 12000)) && fpoib !== null && fpoib <= 4.0)
+      tierRaw === "FILTERED_POIB" || (curAcct === "FRI" && sigFbuy !== null && sigFbuy > 8.5 && ((sigTmfN !== null && sigTmfN > 30000) || (sigTmf2 !== null && sigTmf2 > 12000)) && sigFpoib !== null && sigFpoib <= 4.0)
     );
     const isFilteredHoliday = (tier !== "MONTHLY_SKIP") && (tierRaw === "SKIP_HOLIDAY");
 
     if (isFilteredIv) {
       badgeCls = "sig-filtered";
-      const pivTxt = piv !== null ? piv.toFixed(1) + "%" : ">40%";
+      const pivTxt = sigPiv !== null ? sigPiv.toFixed(1) + "%" : ">40%";
       lbl = `偏空濾網・IV過高(${pivTxt})`;
-      row2Html = `<span style="color:#fdba74;">結構原判：偏空 BUY PUT ｜ 因 PUT#2 IV ${pivTxt} > 40% 依紀律觀望</span>${expPill}`;
-      row3Html = `${timingStr} ｜ 合約 ${d.curr || "-"} ｜ 週選肉少勿追價・可切「🎯月選」檢視低 IV 次月合約`;
+      row2Html = `<span style="color:#fdba74;">基準日 (${d.c_edate.slice(5)}) 原判偏空 BUY PUT ｜ 因 PUT#2 IV ${pivTxt} > 40% 依紀律觀望</span>${expPill}`;
+      row3Html = `${timingStr} ｜ 上方5格已同步為當日 (${d.d.slice(5)}) 籌碼・滑過數字可與基準日比對演變`;
     } else if (isFilteredPoib) {
       badgeCls = "sig-filtered";
-      const pTxt = fpoib !== null ? fpoib.toFixed(2) + "億" : "不足";
+      const pTxt = sigFpoib !== null ? sigFpoib.toFixed(2) + "億" : "不足";
       lbl = `偏空濾網・PutOI不足`;
-      row2Html = `<span style="color:#fdba74;">結構原判：偏空 BUY PUT ｜ 因外資 Put買OI ${pTxt} ≤ 4.0億 依紀律觀望</span>${expPill}`;
-      row3Html = `${timingStr} ｜ 合約 ${d.curr || "-"} ｜ 方案 B Put留倉金額未達標・維持空手`;
+      row2Html = `<span style="color:#fdba74;">基準日 (${d.c_edate.slice(5)}) 原判偏空 BUY PUT ｜ 因外資 Put買OI ${pTxt} ≤ 4.0億 依紀律觀望</span>${expPill}`;
+      row3Html = `${timingStr} ｜ 上方5格已同步為當日 (${d.d.slice(5)}) 籌碼・滑過數字可與基準日比對演變`;
     } else if (isFilteredHoliday) {
       badgeCls = "sig-filtered";
       lbl = `偏空濾網・連假順延週`;
@@ -1275,14 +1949,14 @@ function renderTactical() {
     } else {
       const refTag = !d.c_has_edate
         ? `元旦隔週無基準日・維持空手`
-        : (showCycle ? `鎖定進場基準 ${d.c_edate}` : `盤後即時檢核 (進場基準 ${d.c_edate})`);
+        : (showCycle ? `基準日 (${d.c_edate.slice(5)}) 空手觀望・上方5格顯示當日 (${d.d.slice(5)}) 動態` : `盤後即時檢核 (進場基準 ${d.c_edate})`);
       row2Html = `${refTag}${expPill}`;
-      row3Html = `${timingStr} ｜ 合約 ${d.curr || "-"} ｜ 空手觀望・切下方 ΔOI 察換倉軌跡`;
+      row3Html = `${timingStr} ｜ 合約 ${d.curr || "-"} ｜ 滑過／點擊上方數字可看歷史座標與系統判讀`;
     }
   }
   renderCapAdvice(adviceRefN1);
 
-  const isCallBias = (dir === "CALL") || (dir !== "PUT" && !["FILTERED_POIB", "FILTERED_IV", "SKIP_HOLIDAY"].includes(tierRaw) && tmfN < 15000);
+  const isCallBias = (showCycle && dir === "CALL") || (!showCycle && d.d_dir === "CALL") || (dir !== "PUT" && !["FILTERED_POIB", "FILTERED_IV", "SKIP_HOLIDAY"].includes(tierRaw) && tmfN < 15000);
   const fbuyStr = fbuy !== null ? fbuy.toFixed(2) : "-";
   let fSideLbl = "外資買(總 / PutOI 億)";
   let fSideVal = (fpoib !== null && fpoib !== undefined) ? fpoib.toFixed(2) : "-";
@@ -1294,20 +1968,22 @@ function renderTactical() {
   }
   const pivDanger = (curAcct === "WED" && piv !== null && piv > 40);
 
-  document.getElementById("tacticalCard").innerHTML = `
+  const card = document.getElementById("tacticalCard");
+  card.innerHTML = `
     <div class="sig-badge ${badgeCls}">${formatBadgeHtml(lbl)}</div>
     <div class="tac-right">
       <div class="tac-metrics">
-        <div class="tm-item"><span class="tm-k">TMF NET</span><span class="tm-v ${tmfN>20000?'neg':(tmfN<10000?'pos':'')}">${fmtNum(tmfN, true)}</span></div>
-        <div class="tm-item"><span class="tm-k">TMF 2D Δ</span><span class="tm-v">${fmtNum(tmf2, true)}</span></div>
-        <div class="tm-item"><span class="tm-k">${fSideLbl}</span><span class="tm-v">${fbuyStr} / <span class="${fSideCls}">${fSideVal}</span></span></div>
-        <div class="tm-item"><span class="tm-k">外資OI(C-P)</span><span class="tm-v">${fmtNum(foi, true)}</span></div>
-        <div class="tm-item"><span class="tm-k">PUT#2 IV</span><span class="tm-v ${pivDanger?'pos':''}">${piv !== null ? piv.toFixed(1)+"%" : "-"}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="W_TMF" data-mpos="top" title="滑過或點擊查看 TMF NET 歷史刻度與基準日比對"><span class="tm-k">TMF NET</span><span class="tm-v ${tmfN>20000?'neg':(tmfN<10000?'pos':'')}">${fmtNum(tmfN, true)}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="W_TMF2D" data-mpos="top" title="滑過或點擊查看 TMF 2D Δ 加速度座標與系統判讀"><span class="tm-k">TMF 2D Δ</span><span class="tm-v">${fmtNum(tmf2, true)}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="W_FBUY" data-mpos="top" title="滑過或點擊查看外資買方金額門檻與留倉演變"><span class="tm-k">${fSideLbl}</span><span class="tm-v">${fbuyStr} / <span class="${fSideCls}">${fSideVal}</span></span></div>
+        <div class="tm-item metric-trigger" data-mkey="W_FOI" data-mpos="top" title="滑過或點擊查看外資 OI(C-P) 億元換算與歷史座標"><span class="tm-k">外資OI(C-P)</span><span class="tm-v">${fmtNum(foi, true)}</span></div>
+        <div class="tm-item metric-trigger" data-mkey="W_PIV" data-mpos="top" title="滑過或點擊查看 PUT#2 IV 貴賤刻度與濾網比對"><span class="tm-k">PUT#2 IV</span><span class="tm-v ${pivDanger?'pos':''}">${piv !== null ? piv.toFixed(1)+"%" : "-"}</span></div>
       </div>
       <div class="tp-main">${row2Html}</div>
       <div class="tp-sub">${row3Html}</div>
     </div>
   `;
+  bindMetricTriggers(card);
 }
 
 function renderCands() {
@@ -1618,24 +2294,31 @@ function renderBottomBar() {
     contractsHtml = `<span class="c-split c-l1">${shortC(d.curr)}</span><span class="c-sep">/</span><span class="c-split c-l2">${shortC(d.next)}</span><span class="c-sep">/</span><span class="c-split c-l3">${shortC(d.near)}</span>`;
   }
 
-  document.getElementById("statStrip").innerHTML = `
+  const strip = document.getElementById("statStrip");
+  strip.innerHTML = `
     <div class="st-cell"><span class="st-k">CYCLE</span><span class="st-v neu">${d.cid}</span></div>
     <div class="st-cell"><span class="st-k">DATE · DTE</span><span class="st-v">${d.d.slice(5)} ${d.wd} · D${d.dte}${dteExtra}${expTagHtml}</span></div>
-    <div class="st-cell"><span class="st-k">TXF C</span><span class="st-v">${d.fut.toLocaleString()}</span></div>
-    <div class="st-cell"><span class="st-k">${rngLabel}</span><span class="st-v">${d.wk_pts.toLocaleString()} (${d.wk_pct}%)</span></div>
+    <div class="st-cell metric-trigger" data-mkey="B_TXFC" data-mpos="bottom" title="滑過或點擊查看台指期日盤收盤詳情"><span class="st-k">TXF C</span><span class="st-v">${d.fut.toLocaleString()}</span></div>
+    <div class="st-cell metric-trigger" data-mkey="B_WKRNG" data-mpos="bottom" title="滑過或點擊查看累積震幅歷史刻度"><span class="st-k">${rngLabel}</span><span class="st-v">${d.wk_pts.toLocaleString()} (${d.wk_pct}%)</span></div>
     <div class="st-cell"><span class="st-k">CONTRACTS</span><span class="st-v">${contractsHtml}</span></div>
-    <div class="st-cell"><span class="st-k">PCR (OI)</span><span class="st-v">${d.pcr}%</span></div>
+    <div class="st-cell metric-trigger" data-mkey="B_PCR" data-mpos="bottom" title="滑過或點擊查看 PCR 未平倉比歷史刻度"><span class="st-k">PCR (OI)</span><span class="st-v">${d.pcr}%</span></div>
     <div class="st-cell"><span class="st-k">TMF NET</span><span class="st-v ${tmfCls}">${fmtNum(d.d_tmf, true)}</span></div>
     <div class="st-cell regime-trigger" id="regimeTrigger" title="滑過或點擊查看策略條件速查">
       <span class="st-k">REGIME ⓘ</span><span class="st-v ${regCls}">${d.reg}</span>
     </div>
   `;
+  bindMetricTriggers(strip);
 
   const trg = document.getElementById("regimeTrigger");
-  trg.onmouseenter = () => { updateRegimeModalContent(); regimeModal.classList.add("show"); };
+  trg.onmouseenter = () => {
+    if (!infoPinned) infoModal.classList.remove("show");
+    updateRegimeModalContent();
+    regimeModal.classList.add("show");
+  };
   trg.onmouseleave = () => { if (!regimePinned) regimeModal.classList.remove("show"); };
   trg.onclick = (e) => {
     e.stopPropagation();
+    closeInfoModal();
     regimePinned = !regimePinned;
     updateRegimeModalContent();
     regimeModal.classList.toggle("show", regimePinned);
@@ -1651,6 +2334,9 @@ document.addEventListener("click", (e) => {
     regimePinned = false;
     regimeModal.classList.remove("show");
   }
+  if (infoPinned && !infoModal.contains(e.target) && !e.target.closest(".metric-trigger")) {
+    closeInfoModal();
+  }
 });
 
 function renderAll() {
@@ -1662,6 +2348,9 @@ function renderAll() {
   renderBottomBar();
   renderDrawerLedger();
   if (regimeModal.classList.contains("show")) updateRegimeModalContent();
+  if (infoModal.classList.contains("show") && activeMetricKey) {
+    renderInfoModal(activeMetricKey, activeMetricIsBottom);
+  }
 }
 
 window.addEventListener("resize", () => {
@@ -1728,3 +2417,4 @@ Promise.allSettled([
 
 </body>
 </html>
+```
