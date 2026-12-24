@@ -2,8 +2,8 @@
   專案名稱：TXO 兩層實戰預測戰情室 Live 版（週選 WED/FRI + 月選波段 MON）
   檔案名稱：index.html
   目的用途：整合週選兩層作戰室與 Stage 3 月選波段模式 (?mode=monthly)；
-            含動態籌碼與護眼大字版科學判讀彈窗、ΔOI 方案A(上增下減/左Call右Put)、
-            Put第1層改寶藍色、月選CONTRACTS簡化為近/次月2層並附彩色實底圖例彈窗。
+            含動態籌碼與護眼大字版科學判讀彈窗、Put第1層寶藍色、月選2層圖例，
+            以及「當日ΔOI增減」維持上Call下Put單日總淨量(實心=增倉/半透明框=減倉)。
 ============================================================================== -->
 <!DOCTYPE html>
 <html lang="zh-TW">
@@ -1655,8 +1655,8 @@ function buildMetricAnalysis(key) {
   if (key === "B_CONTRACTS") {
     const isMon = (curAcct === "MON");
     const modeRead = (oiMode === "OI")
-      ? "目前圖表為 <b>【總 OI 牆】</b>：零軸以上＝Call 壓力牆、零軸以下＝Put 支撐牆。"
-      : "目前圖表為 <b>【當日 ΔOI 增減 (方案A)】</b>：零軸以上＝今日新開倉 (＋)、零軸以下＝今日平倉減少 (－)；每個履約價<b>左側為 Call、右側為 Put</b> 並排。";
+      ? "目前圖表為 <b>【總 OI 牆】</b>：零軸以上＝Call 壓力牆、零軸以下＝Put 支撐牆（近濃遠淺分層堆疊）。"
+      : "目前圖表為 <b>【當日 ΔOI 增減】</b>：同樣維持 <b>零軸以上＝Call、零軸以下＝Put</b>；以該履約價單日總淨增減繪製，<b>飽和實心柱＝今日增倉 (＋)</b>、<b>半透明暗淡細邊框＝今日減倉 (－)</b>（滑過柱體可看各期明細）。";
 
     if (isMon) {
       const nearTag = !d.rolled ? " <span style='color:#fde047;'>★主盯</span>" : "";
@@ -2198,72 +2198,92 @@ function renderOI() {
   const isChg = (oiMode === "CHG");
   const isMon = (curAcct === "MON");
 
-  /* === 方案 A：ΔOI 模式下 Call 左偏 / Put 右偏並排，上方為增倉(+)、下方為減倉(-) === */
-  let minStep = isMon ? 100 : 50;
-  for (let i = 1; i < k.length; i++) {
-    const diff = k[i] - k[i - 1];
-    if (diff > 0 && diff < minStep) minStep = diff;
-  }
-  minStep = Math.max(25, minStep);
-  const shift = minStep * 0.22;
-  const barW = minStep * 0.38;
-  const xCall = isChg ? k.map(v => v - shift) : k;
-  const xPut  = isChg ? k.map(v => v + shift) : k;
-
-  const chgTag = (v) => v > 0 ? "▲增倉" : (v < 0 ? "▼減倉" : "持平");
-
   let traces = [];
-  if (isMon) {
-    /* 月選顏色統一為「近濃遠淺」：近月 Call紫/Put寶藍，次月 Call深紅/Put深綠 */
-    const c1 = isChg ? o.dcc : o.cc;
-    const c2 = isChg ? o.dnc : o.nc;
-    const p1 = isChg ? o.dcp : o.cp.map(v => -v);
-    const p2 = isChg ? o.dnp : o.np.map(v => -v);
+  if (isChg) {
+    /* === 當日 ΔOI 增減：維持上 Call 下 Put，以單日淨總量繪製（飽和實心＝增倉、半透明細框＝減倉） === */
+    let minStep = isMon ? 100 : 50;
+    for (let i = 1; i < k.length; i++) {
+      const diff = k[i] - k[i - 1];
+      if (diff > 0 && diff < minStep) minStep = diff;
+    }
+    const barW = Math.max(25, minStep) * 0.72;
 
+    const xCA = [], yCA = [], tCA = [];
+    const xCS = [], yCS = [], tCS = [];
+    const xPA = [], yPA = [], tPA = [];
+    const xPS = [], yPS = [], tPS = [];
+
+    for (let i = 0; i < k.length; i++) {
+      const kv = k[i];
+      const dtotC = isMon ? (o.dcc[i] + o.dnc[i]) : (o.dcc[i] + o.dnc[i] + o.drc[i]);
+      const dtotP = isMon ? (o.dcp[i] + o.dnp[i]) : (o.dcp[i] + o.dnp[i] + o.drp[i]);
+      const detailC = isMon
+        ? `(近${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)})`
+        : `(當${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)} / 月${fmtNum(o.drc[i],true)})`;
+      const detailP = isMon
+        ? `(近${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)})`
+        : `(當${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)} / 月${fmtNum(o.drp[i],true)})`;
+
+      if (dtotC > 0) {
+        xCA.push(kv); yCA.push(dtotC);
+        tCA.push(`<b>CALL ${kv}</b><br>當日總增減: <b style="color:#f87171;">${fmtNum(dtotC,true)} ▲增倉</b><br>${detailC}`);
+      } else if (dtotC < 0) {
+        xCS.push(kv); yCS.push(Math.abs(dtotC));
+        tCS.push(`<b>CALL ${kv}</b><br>當日總增減: <b style="color:#fde047;">${fmtNum(dtotC,true)} ▼減倉</b><br>${detailC}`);
+      }
+
+      if (dtotP > 0) {
+        xPA.push(kv); yPA.push(-dtotP);
+        tPA.push(`<b>PUT ${kv}</b><br>當日總增減: <b style="color:#60a5fa;">${fmtNum(dtotP,true)} ▲增倉</b><br>${detailP}`);
+      } else if (dtotP < 0) {
+        xPS.push(kv); yPS.push(-Math.abs(dtotP));
+        tPS.push(`<b>PUT ${kv}</b><br>當日總增減: <b style="color:#fde047;">${fmtNum(dtotP,true)} ▼減倉</b><br>${detailP}`);
+      }
+    }
+
+    traces = [
+      { type: "bar", name: "Call 增倉", x: xCA, y: yCA, width: barW, marker: { color: "#ef4444" }, text: tCA, hoverinfo: "text" },
+      { type: "bar", name: "Call 減倉", x: xCS, y: yCS, width: barW, marker: { color: "rgba(239, 68, 68, 0.22)", line: { color: "#fca5a5", width: 1.4 } }, text: tCS, hoverinfo: "text" },
+      { type: "bar", name: "Put 增倉",  x: xPA, y: yPA, width: barW, marker: { color: "#2563eb" }, text: tPA, hoverinfo: "text" },
+      { type: "bar", name: "Put 減倉",  x: xPS, y: yPS, width: barW, marker: { color: "rgba(37, 99, 235, 0.22)", line: { color: "#93c5fd", width: 1.4 } }, text: tPS, hoverinfo: "text" },
+    ];
+  } else if (isMon) {
+    /* 月選總 OI 牆（近濃遠淺）：近月 Call紫/Put寶藍，次月 Call深紅/Put深綠 */
     const hoverCall = k.map((kv, i) => {
       const tot = o.cc[i] + o.nc[i];
       const dtot = o.dcc[i] + o.dnc[i];
-      return `<b>CALL ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cc[i]} / 次${o.nc[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (近${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)})`;
+      return `<b>CALL ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cc[i]} / 次${o.nc[i]})<br>日增減: ${fmtNum(dtot,true)} (近${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)})`;
     });
     const hoverPut = k.map((kv, i) => {
       const tot = o.cp[i] + o.np[i];
       const dtot = o.dcp[i] + o.dnp[i];
-      return `<b>PUT ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cp[i]} / 次${o.np[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (近${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)})`;
+      return `<b>PUT ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cp[i]} / 次${o.np[i]})<br>日增減: ${fmtNum(dtot,true)} (近${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)})`;
     });
-    const barCfg = isChg ? { width: barW } : {};
     traces = [
-      { type: "bar", name: "Call 近月", x: xCall, y: c1, ...barCfg, marker: { color: "#a855f7" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Call 次月", x: xCall, y: c2, ...barCfg, marker: { color: "#dc2626" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Put 近月",  x: xPut,  y: p1, ...barCfg, marker: { color: "#2563eb" }, text: hoverPut,  hoverinfo: "text" },
-      { type: "bar", name: "Put 次月",  x: xPut,  y: p2, ...barCfg, marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Call 近月", x: k, y: o.cc, marker: { color: "#a855f7" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Call 次月", x: k, y: o.nc, marker: { color: "#dc2626" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Put 近月",  x: k, y: o.cp.map(v => -v), marker: { color: "#2563eb" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Put 次月",  x: k, y: o.np.map(v => -v), marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
     ];
   } else {
-    /* 週選顏色統一：當週 Call紫/Put寶藍，次週 Call深紅/Put深綠，近月 Call淺粉/Put淺綠 */
-    const c1 = isChg ? o.dcc : o.cc;
-    const c2 = isChg ? o.dnc : o.nc;
-    const c3 = isChg ? o.drc : o.rc;
-    const p1 = isChg ? o.dcp : o.cp.map(v => -v);
-    const p2 = isChg ? o.dnp : o.np.map(v => -v);
-    const p3 = isChg ? o.drp : o.rp.map(v => -v);
-
+    /* 週選總 OI 牆：當週 Call紫/Put寶藍，次週 Call深紅/Put深綠，近月 Call淺粉/Put淺綠 */
     const hoverCall = k.map((kv, i) => {
       const tot = o.cc[i] + o.nc[i] + o.rc[i];
       const dtot = o.dcc[i] + o.dnc[i] + o.drc[i];
-      return `<b>CALL ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cc[i]} / 次${o.nc[i]} / 月${o.rc[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (當${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)} / 月${fmtNum(o.drc[i],true)})`;
+      return `<b>CALL ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cc[i]} / 次${o.nc[i]} / 月${o.rc[i]})<br>日增減: ${fmtNum(dtot,true)} (當${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)} / 月${fmtNum(o.drc[i],true)})`;
     });
     const hoverPut = k.map((kv, i) => {
       const tot = o.cp[i] + o.np[i] + o.rp[i];
       const dtot = o.dcp[i] + o.dnp[i] + o.drp[i];
-      return `<b>PUT ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cp[i]} / 次${o.np[i]} / 月${o.rp[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (當${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)} / 月${fmtNum(o.drp[i],true)})`;
+      return `<b>PUT ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cp[i]} / 次${o.np[i]} / 月${o.rp[i]})<br>日增減: ${fmtNum(dtot,true)} (當${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)} / 月${fmtNum(o.drp[i],true)})`;
     });
-    const barCfg = isChg ? { width: barW } : {};
     traces = [
-      { type: "bar", name: "Call 當週", x: xCall, y: c1, ...barCfg, marker: { color: "#a855f7" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Call 次週", x: xCall, y: c2, ...barCfg, marker: { color: "#dc2626" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Call 近月", x: xCall, y: c3, ...barCfg, marker: { color: "#fca5a5" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Put 當週",  x: xPut,  y: p1, ...barCfg, marker: { color: "#2563eb" }, text: hoverPut,  hoverinfo: "text" },
-      { type: "bar", name: "Put 次週",  x: xPut,  y: p2, ...barCfg, marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
-      { type: "bar", name: "Put 近月",  x: xPut,  y: p3, ...barCfg, marker: { color: "#86efac" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Call 當週", x: k, y: o.cc, marker: { color: "#a855f7" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Call 次週", x: k, y: o.nc, marker: { color: "#dc2626" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Call 近月", x: k, y: o.rc, marker: { color: "#fca5a5" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Put 當週",  x: k, y: o.cp.map(v => -v), marker: { color: "#2563eb" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Put 次週",  x: k, y: o.np.map(v => -v), marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Put 近月",  x: k, y: o.rp.map(v => -v), marker: { color: "#86efac" }, text: hoverPut,  hoverinfo: "text" },
     ];
   }
 
@@ -2292,7 +2312,7 @@ function renderOI() {
     },
     hoverlabel: { bgcolor: "#0f172a", bordercolor: THEME.accent, font: { size: ttFont, color: "#f8fafc" } },
     shapes: [
-      { type: "line", xref: "x", yref: "y", x0: d.lo, x1: d.hi, y0: 0, y1: 0, line: { color: isChg ? "rgba(250, 204, 21, 0.85)" : "#facc15", width: isChg ? 6 : 8 } },
+      { type: "line", xref: "x", yref: "y", x0: d.lo, x1: d.hi, y0: 0, y1: 0, line: { color: isChg ? "rgba(250, 204, 21, 0.85)" : "#facc15", width: isChg ? 5 : 8 } },
       { type: "line", xref: "x", yref: "paper", x0: d.fut, x1: d.fut, y0: 0, y1: 1, line: { color: THEME.accent, width: 2, dash: "dash" } },
     ],
   };
