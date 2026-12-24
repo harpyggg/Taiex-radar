@@ -2,8 +2,8 @@
   專案名稱：TXO 兩層實戰預測戰情室 Live 版（週選 WED/FRI + 月選波段 MON）
   檔案名稱：index.html
   目的用途：整合週選兩層作戰室與 Stage 3 月選波段模式 (?mode=monthly)；
-            週選上方 5 格隨方向鍵同步當日數據，並掛載護眼大字版 (16.5~21px)
-            歷史錨點、基準日比對與科學化自動判讀浮動方塊。
+            含動態籌碼與護眼大字版科學判讀彈窗、ΔOI 方案A(上增下減/左Call右Put)、
+            Put第1層改寶藍色、月選CONTRACTS簡化為近/次月2層並附彩色實底圖例彈窗。
 ============================================================================== -->
 <!DOCTYPE html>
 <html lang="zh-TW">
@@ -241,13 +241,14 @@
   .neg { color: #4ade80; }
   .neu { color: var(--accent); }
 
+  /* === 雙色合約字：上半=Call色、下半=Put色（越近越濃重：紫/寶藍 → 深紅/深綠 → 淺粉/淺綠） === */
   .c-split {
     display: inline-block; font-weight: 900; line-height: 1.08;
     -webkit-background-clip: text; background-clip: text;
     -webkit-text-fill-color: transparent; color: transparent;
   }
-  .c-l1 { background-image: linear-gradient(180deg, #a855f7 50%, #b45309 50%); }
-  .c-l2 { background-image: linear-gradient(180deg, #ef4444 50%, #16a34a 50%); }
+  .c-l1 { background-image: linear-gradient(180deg, #a855f7 50%, #3b82f6 50%); }
+  .c-l2 { background-image: linear-gradient(180deg, #dc2626 50%, #15803d 50%); }
   .c-l3 { background-image: linear-gradient(180deg, #fca5a5 50%, #86efac 50%); }
   .c-sep { color: var(--muted); margin: 0 2px; font-weight: 700; }
 
@@ -300,6 +301,12 @@
     background: rgba(56, 189, 248, 0.09); border: 1px solid rgba(56, 189, 248, 0.40);
     border-left: 4px solid var(--accent); border-radius: 6px; padding: 12px 14px;
     font-size: 17px; line-height: 1.65; color: #f8fafc;
+  }
+  .leg-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .leg-code { min-width: 118px; font-weight: 900; font-size: 16px; color: #f8fafc; }
+  .leg-chip {
+    display: inline-block; padding: 3px 11px; border-radius: 5px;
+    font-weight: 900; font-size: 15.5px; letter-spacing: 0.3px;
   }
 
   /* === Project 2 總經雷達右上角並排方塊 === */
@@ -1113,6 +1120,9 @@ function toggleOiMode() {
   btn.textContent = (oiMode === "OI") ? "總 OI 牆" : "當日 ΔOI 增減";
   btn.classList.toggle("chg", oiMode === "CHG");
   renderOI();
+  if (infoModal.classList.contains("show") && activeMetricKey === "B_CONTRACTS") {
+    renderInfoModal("B_CONTRACTS", true);
+  }
 }
 document.getElementById("modeBtn").onclick = () => { toggleOiMode(); releaseFocus(); };
 
@@ -1641,7 +1651,73 @@ function buildMetricAnalysis(key) {
     };
   }
 
-  /* --- 11. 底部狀態列：PCR (OI) --- */
+  /* --- 11. 底部狀態列：CONTRACTS 圖例說明（彩色實底對照） --- */
+  if (key === "B_CONTRACTS") {
+    const isMon = (curAcct === "MON");
+    const modeRead = (oiMode === "OI")
+      ? "目前圖表為 <b>【總 OI 牆】</b>：零軸以上＝Call 壓力牆、零軸以下＝Put 支撐牆。"
+      : "目前圖表為 <b>【當日 ΔOI 增減 (方案A)】</b>：零軸以上＝今日新開倉 (＋)、零軸以下＝今日平倉減少 (－)；每個履約價<b>左側為 Call、右側為 Put</b> 並排。";
+
+    if (isMon) {
+      const nearTag = !d.rolled ? " <span style='color:#fde047;'>★主盯</span>" : "";
+      const nextTag = d.rolled ? " <span style='color:#fde047;'>★主盯</span>" : "";
+      return {
+        title: `CONTRACTS・月選 2 層合約與色塊圖例 (${d.d.slice(5)})`,
+        badge: "月選純 2 層（近濃遠淺）", badgeCls: "lv-norm",
+        html: `
+          <div class="im-sec">
+            <div class="im-sec-lbl">色塊對照表（上半字色＝Call 柱色 ／ 下半字色＝Put 柱色）</div>
+            <div>月選僅追蹤純月合約（<b>不含週選</b>），越接近結算日的合約顏色越濃重（★ 代表目前主盯計算合約，近月 ≤15 天自動換次月）：</div>
+            <div class="leg-row">
+              <span class="leg-code">第 1 碼 近月${nearTag}</span>
+              <span><b>${d.near}</b> (D${d.near_dte ?? "-"})</span>
+              <span class="leg-chip" style="background:#a855f7;color:#ffffff;">Call 近月 (紫)</span>
+              <span class="leg-chip" style="background:#2563eb;color:#ffffff;">Put 近月 (寶藍)</span>
+            </div>
+            <div class="leg-row">
+              <span class="leg-code">第 2 碼 次月${nextTag}</span>
+              <span><b>${d.next}</b> (D${d.next_dte ?? "-"})</span>
+              <span class="leg-chip" style="background:#dc2626;color:#ffffff;">Call 次月 (深紅)</span>
+              <span class="leg-chip" style="background:#15803d;color:#ffffff;">Put 次月 (深綠)</span>
+            </div>
+          </div>
+          <div class="im-conclusion"><b>讀圖提示：</b>${modeRead}</div>
+        `
+      };
+    }
+
+    return {
+      title: `CONTRACTS・週選 3 層合約與色塊圖例 (${d.d.slice(5)})`,
+      badge: "週選 3 層（近濃遠淺）", badgeCls: "lv-norm",
+      html: `
+        <div class="im-sec">
+          <div class="im-sec-lbl">色塊對照表（上半字色＝Call 柱色 ／ 下半字色＝Put 柱色）</div>
+          <div>週選同時疊加 3 層合約以觀察短線壓注與長線月結大單換倉軌跡（越近期的合約顏色越濃重）：</div>
+          <div class="leg-row">
+            <span class="leg-code">第 1 碼 當週</span>
+            <span><b>${d.curr}</b></span>
+            <span class="leg-chip" style="background:#a855f7;color:#ffffff;">Call 當週 (紫)</span>
+            <span class="leg-chip" style="background:#2563eb;color:#ffffff;">Put 當週 (寶藍)</span>
+          </div>
+          <div class="leg-row">
+            <span class="leg-code">第 2 碼 次週</span>
+            <span><b>${d.next}</b></span>
+            <span class="leg-chip" style="background:#dc2626;color:#ffffff;">Call 次週 (深紅)</span>
+            <span class="leg-chip" style="background:#15803d;color:#ffffff;">Put 次週 (深綠)</span>
+          </div>
+          <div class="leg-row">
+            <span class="leg-code">第 3 碼 近月</span>
+            <span><b>${d.near}</b></span>
+            <span class="leg-chip" style="background:#fca5a5;color:#450a0a;">Call 近月 (淺粉)</span>
+            <span class="leg-chip" style="background:#86efac;color:#052e16;">Put 近月 (淺綠)</span>
+          </div>
+        </div>
+        <div class="im-conclusion"><b>讀圖提示：</b>${modeRead}</div>
+      `
+    };
+  }
+
+  /* --- 12. 底部狀態列：PCR (OI) --- */
   if (key === "B_PCR") {
     const v = d.pcr;
     let badge = "中性支撐區 (P25~P75)", badgeCls = "lv-norm";
@@ -2122,54 +2198,72 @@ function renderOI() {
   const isChg = (oiMode === "CHG");
   const isMon = (curAcct === "MON");
 
+  /* === 方案 A：ΔOI 模式下 Call 左偏 / Put 右偏並排，上方為增倉(+)、下方為減倉(-) === */
+  let minStep = isMon ? 100 : 50;
+  for (let i = 1; i < k.length; i++) {
+    const diff = k[i] - k[i - 1];
+    if (diff > 0 && diff < minStep) minStep = diff;
+  }
+  minStep = Math.max(25, minStep);
+  const shift = minStep * 0.22;
+  const barW = minStep * 0.38;
+  const xCall = isChg ? k.map(v => v - shift) : k;
+  const xPut  = isChg ? k.map(v => v + shift) : k;
+
+  const chgTag = (v) => v > 0 ? "▲增倉" : (v < 0 ? "▼減倉" : "持平");
+
   let traces = [];
   if (isMon) {
+    /* 月選顏色統一為「近濃遠淺」：近月 Call紫/Put寶藍，次月 Call深紅/Put深綠 */
     const c1 = isChg ? o.dcc : o.cc;
     const c2 = isChg ? o.dnc : o.nc;
-    const p1 = isChg ? o.dcp.map(v => -v) : o.cp.map(v => -v);
-    const p2 = isChg ? o.dnp.map(v => -v) : o.np.map(v => -v);
+    const p1 = isChg ? o.dcp : o.cp.map(v => -v);
+    const p2 = isChg ? o.dnp : o.np.map(v => -v);
 
     const hoverCall = k.map((kv, i) => {
       const tot = o.cc[i] + o.nc[i];
       const dtot = o.dcc[i] + o.dnc[i];
-      return `<b>CALL ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cc[i]} / 次${o.nc[i]})<br>日增減: ${fmtNum(dtot,true)} (近${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)})`;
+      return `<b>CALL ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cc[i]} / 次${o.nc[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (近${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)})`;
     });
     const hoverPut = k.map((kv, i) => {
       const tot = o.cp[i] + o.np[i];
       const dtot = o.dcp[i] + o.dnp[i];
-      return `<b>PUT ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cp[i]} / 次${o.np[i]})<br>日增減: ${fmtNum(dtot,true)} (近${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)})`;
+      return `<b>PUT ${kv}</b><br>純月總OI: ${tot.toLocaleString()} (近${o.cp[i]} / 次${o.np[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (近${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)})`;
     });
+    const barCfg = isChg ? { width: barW } : {};
     traces = [
-      { type: "bar", name: "Call 近月", x: k, y: c1, marker: { color: "#fca5a5" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Call 次月", x: k, y: c2, marker: { color: "#dc2626" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Put 近月",  x: k, y: p1, marker: { color: "#86efac" }, text: hoverPut,  hoverinfo: "text" },
-      { type: "bar", name: "Put 次月",  x: k, y: p2, marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Call 近月", x: xCall, y: c1, ...barCfg, marker: { color: "#a855f7" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Call 次月", x: xCall, y: c2, ...barCfg, marker: { color: "#dc2626" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Put 近月",  x: xPut,  y: p1, ...barCfg, marker: { color: "#2563eb" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Put 次月",  x: xPut,  y: p2, ...barCfg, marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
     ];
   } else {
+    /* 週選顏色統一：當週 Call紫/Put寶藍，次週 Call深紅/Put深綠，近月 Call淺粉/Put淺綠 */
     const c1 = isChg ? o.dcc : o.cc;
     const c2 = isChg ? o.dnc : o.nc;
     const c3 = isChg ? o.drc : o.rc;
-    const p1 = isChg ? o.dcp.map(v => -v) : o.cp.map(v => -v);
-    const p2 = isChg ? o.dnp.map(v => -v) : o.np.map(v => -v);
-    const p3 = isChg ? o.drp.map(v => -v) : o.rp.map(v => -v);
+    const p1 = isChg ? o.dcp : o.cp.map(v => -v);
+    const p2 = isChg ? o.dnp : o.np.map(v => -v);
+    const p3 = isChg ? o.drp : o.rp.map(v => -v);
 
     const hoverCall = k.map((kv, i) => {
       const tot = o.cc[i] + o.nc[i] + o.rc[i];
       const dtot = o.dcc[i] + o.dnc[i] + o.drc[i];
-      return `<b>CALL ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cc[i]} / 次${o.nc[i]} / 月${o.rc[i]})<br>日增減: ${fmtNum(dtot,true)} (當${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)} / 月${fmtNum(o.drc[i],true)})`;
+      return `<b>CALL ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cc[i]} / 次${o.nc[i]} / 月${o.rc[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (當${fmtNum(o.dcc[i],true)} / 次${fmtNum(o.dnc[i],true)} / 月${fmtNum(o.drc[i],true)})`;
     });
     const hoverPut = k.map((kv, i) => {
       const tot = o.cp[i] + o.np[i] + o.rp[i];
       const dtot = o.dcp[i] + o.dnp[i] + o.drp[i];
-      return `<b>PUT ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cp[i]} / 次${o.np[i]} / 月${o.rp[i]})<br>日增減: ${fmtNum(dtot,true)} (當${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)} / 月${fmtNum(o.drp[i],true)})`;
+      return `<b>PUT ${kv}</b><br>總OI: ${tot.toLocaleString()} (當${o.cp[i]} / 次${o.np[i]} / 月${o.rp[i]})<br>日增減: ${fmtNum(dtot,true)} ${chgTag(dtot)} (當${fmtNum(o.dcp[i],true)} / 次${fmtNum(o.dnp[i],true)} / 月${fmtNum(o.drp[i],true)})`;
     });
+    const barCfg = isChg ? { width: barW } : {};
     traces = [
-      { type: "bar", name: "Call 當週", x: k, y: c1, marker: { color: "#a855f7" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Call 次週", x: k, y: c2, marker: { color: "#b91c1c" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Call 近月", x: k, y: c3, marker: { color: "#fca5a5" }, text: hoverCall, hoverinfo: "text" },
-      { type: "bar", name: "Put 當週",  x: k, y: p1, marker: { color: "#92400e" }, text: hoverPut,  hoverinfo: "text" },
-      { type: "bar", name: "Put 次週",  x: k, y: p2, marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
-      { type: "bar", name: "Put 近月",  x: k, y: p3, marker: { color: "#86efac" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Call 當週", x: xCall, y: c1, ...barCfg, marker: { color: "#a855f7" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Call 次週", x: xCall, y: c2, ...barCfg, marker: { color: "#dc2626" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Call 近月", x: xCall, y: c3, ...barCfg, marker: { color: "#fca5a5" }, text: hoverCall, hoverinfo: "text" },
+      { type: "bar", name: "Put 當週",  x: xPut,  y: p1, ...barCfg, marker: { color: "#2563eb" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Put 次週",  x: xPut,  y: p2, ...barCfg, marker: { color: "#15803d" }, text: hoverPut,  hoverinfo: "text" },
+      { type: "bar", name: "Put 近月",  x: xPut,  y: p3, ...barCfg, marker: { color: "#86efac" }, text: hoverPut,  hoverinfo: "text" },
     ];
   }
 
@@ -2198,7 +2292,7 @@ function renderOI() {
     },
     hoverlabel: { bgcolor: "#0f172a", bordercolor: THEME.accent, font: { size: ttFont, color: "#f8fafc" } },
     shapes: [
-      { type: "line", xref: "x", yref: "y", x0: d.lo, x1: d.hi, y0: 0, y1: 0, line: { color: "#facc15", width: 8 } },
+      { type: "line", xref: "x", yref: "y", x0: d.lo, x1: d.hi, y0: 0, y1: 0, line: { color: isChg ? "rgba(250, 204, 21, 0.85)" : "#facc15", width: isChg ? 6 : 8 } },
       { type: "line", xref: "x", yref: "paper", x0: d.fut, x1: d.fut, y0: 0, y1: 1, line: { color: THEME.accent, width: 2, dash: "dash" } },
     ],
   };
@@ -2287,7 +2381,9 @@ function renderBottomBar() {
   if (curAcct === "MON") {
     rngLabel = "MTH RNG";
     dteExtra = d.rolled ? " (次月)" : "";
-    contractsHtml = `<span class="c-split c-l1">${shortC(d.curr)}</span><span class="c-sep">/</span><span class="c-split c-l2">${shortC(d.near)}</span><span class="c-sep">/</span><span class="c-split c-l3">${shortC(d.next)}</span>`;
+    const starNear = !d.rolled ? `<span style="color:#facc15;font-size:0.85em;">★</span>` : "";
+    const starNext = d.rolled ? `<span style="color:#facc15;font-size:0.85em;">★</span>` : "";
+    contractsHtml = `<span class="c-split c-l1">${shortC(d.near)}</span>${starNear}<span class="c-sep">/</span><span class="c-split c-l2">${shortC(d.next)}</span>${starNext}`;
   } else {
     contractsHtml = `<span class="c-split c-l1">${shortC(d.curr)}</span><span class="c-sep">/</span><span class="c-split c-l2">${shortC(d.next)}</span><span class="c-sep">/</span><span class="c-split c-l3">${shortC(d.near)}</span>`;
   }
@@ -2298,7 +2394,7 @@ function renderBottomBar() {
     <div class="st-cell"><span class="st-k">DATE · DTE</span><span class="st-v">${d.d.slice(5)} ${d.wd} · D${d.dte}${dteExtra}${expTagHtml}</span></div>
     <div class="st-cell metric-trigger" data-mkey="B_TXFC" data-mpos="bottom" title="滑過或點擊查看台指期日盤收盤詳情"><span class="st-k">TXF C</span><span class="st-v">${d.fut.toLocaleString()}</span></div>
     <div class="st-cell metric-trigger" data-mkey="B_WKRNG" data-mpos="bottom" title="滑過或點擊查看累積震幅歷史刻度"><span class="st-k">${rngLabel}</span><span class="st-v">${d.wk_pts.toLocaleString()} (${d.wk_pct}%)</span></div>
-    <div class="st-cell"><span class="st-k">CONTRACTS</span><span class="st-v">${contractsHtml}</span></div>
+    <div class="st-cell metric-trigger" data-mkey="B_CONTRACTS" data-mpos="bottom" title="滑過或點擊查看合約顏色圖例說明"><span class="st-k">CONTRACTS</span><span class="st-v">${contractsHtml}</span></div>
     <div class="st-cell metric-trigger" data-mkey="B_PCR" data-mpos="bottom" title="滑過或點擊查看 PCR 未平倉比歷史刻度"><span class="st-k">PCR (OI)</span><span class="st-v">${d.pcr}%</span></div>
     <div class="st-cell"><span class="st-k">TMF NET</span><span class="st-v ${tmfCls}">${fmtNum(d.d_tmf, true)}</span></div>
     <div class="st-cell regime-trigger" id="regimeTrigger" title="滑過或點擊查看策略條件速查">
