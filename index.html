@@ -1,9 +1,6 @@
 <!-- ==============================================================================
-  專案名稱：TXO 兩層實戰預測戰情室 Live 版（週選 WED/FRI + 月選波段 MON）
-  檔案名稱：index.html
-  目的用途：整合週選兩層作戰室與 Stage 3 月選波段模式 (?mode=monthly)；
-            含動態籌碼與護眼大字版科學判讀彈窗、Put第1層寶藍色、月選2層圖例，
-            以及「當日ΔOI增減」維持上Call下Put單日總淨量(實心=增倉/半透明框=減倉)。
+  【目的】Project 1 TXO 兩層實戰預測戰情室 Live 版（上層 40:60 寬度優化 + 月選 K 線 X 軸 17(四) 動態防擠）
+  【用途】直接覆蓋部署於 harpyggg.github.io/Taiex-radar/index.html
 ============================================================================== -->
 <!DOCTYPE html>
 <html lang="zh-TW">
@@ -36,19 +33,19 @@
   .app { display: flex; flex-direction: column; width: 100%; height: 100vh; padding: 6px; gap: 6px; }
   .layer1 { display: flex; gap: 6px; height: 38%; min-height: 270px; }
   .kline-box {
-    width: 30%; background: var(--panel); border: 1px solid var(--border);
+    width: 40%; background: var(--panel); border: 1px solid var(--border);
     border-radius: 6px; position: relative; overflow: hidden;
   }
-  .right-col { width: 70%; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .right-col { width: 60%; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .tactical-card {
     background: var(--panel); border: 1px solid var(--border);
     border-left: 5px solid var(--accent); border-radius: 6px;
-    padding: 6px 14px; display: flex; align-items: stretch; justify-content: flex-start;
-    gap: 14px; min-height: 84px; flex-shrink: 0;
+    padding: 6px 10px; display: flex; align-items: stretch; justify-content: flex-start;
+    gap: 10px; min-height: 84px; flex-shrink: 0;
   }
   .cand-box {
     flex: 1; background: var(--panel); border: 1px solid var(--border);
-    border-radius: 6px; padding: 3px 10px; overflow-y: auto; overflow-x: hidden;
+    border-radius: 6px; padding: 3px 8px; overflow-y: auto; overflow-x: hidden;
     display: flex; flex-direction: column; justify-content: space-between;
   }
   .layer2 { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; position: relative; overflow: hidden; }
@@ -145,8 +142,8 @@
 
   .sig-badge {
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; line-height: 1.22; padding: 5px 10px; min-width: 124px;
-    border-radius: 6px; font-weight: 800; font-size: calc(12px * var(--fs-scale));
+    text-align: center; line-height: 1.22; padding: 5px 8px; min-width: 112px;
+    border-radius: 6px; font-weight: 800; font-size: calc(11.5px * var(--fs-scale));
     white-space: nowrap; flex-shrink: 0;
   }
   .sig-l1 { font-size: 0.90em; opacity: 0.95; }
@@ -170,13 +167,13 @@
   .exp-m { background: rgba(239, 68, 68, 0.22); color: #fca5a5; border: 1px solid #ef4444; }
 
   .tac-right { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
-  .tac-metrics { display: flex; align-items: baseline; justify-content: flex-start; gap: 12px; flex-wrap: nowrap; }
-  .tm-item { display: flex; flex-direction: column; white-space: nowrap; }
-  .tm-k { font-size: calc(8.8px * var(--fs-scale)); color: var(--muted); letter-spacing: 0.3px; line-height: 1.05; }
-  .tm-v { font-size: calc(12px * var(--fs-scale)); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.18; }
+  .tac-metrics { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: nowrap; }
+  .tm-item { display: flex; flex-direction: column; white-space: nowrap; min-width: 0; }
+  .tm-k { font-size: calc(8.6px * var(--fs-scale)); color: var(--muted); letter-spacing: 0.2px; line-height: 1.05; }
+  .tm-v { font-size: calc(11.6px * var(--fs-scale)); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.18; }
 
   .metric-trigger {
-    cursor: pointer; padding: 2px 6px; border-radius: 5px;
+    cursor: pointer; padding: 2px 5px; border-radius: 5px;
     border: 1px solid transparent; transition: background 0.15s ease, border-color 0.15s ease;
   }
   .metric-trigger:hover { background: var(--accent-soft); border-color: rgba(56, 189, 248, 0.45); }
@@ -184,22 +181,22 @@
   .metric-trigger .tm-k, .metric-trigger .st-k { text-decoration: underline dotted rgba(148, 163, 184, 0.55); text-underline-offset: 2px; }
 
   .tp-main {
-    text-align: left; font-size: calc(11.3px * var(--fs-scale)); font-weight: 800; color: var(--accent);
+    text-align: left; font-size: calc(11px * var(--fs-scale)); font-weight: 800; color: var(--accent);
     white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis;
   }
   .tp-sub {
-    text-align: left; font-size: calc(10.4px * var(--fs-scale)); color: #e2e8f0;
+    text-align: left; font-size: calc(10.1px * var(--fs-scale)); color: #e2e8f0;
     white-space: nowrap; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis;
   }
 
-  table.cand-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  table.cand-tbl { width: 100%; border-collapse: collapse; table-layout: auto; }
   table.cand-tbl th {
-    text-align: right; font-size: calc(9.2px * var(--fs-scale)); color: var(--muted);
-    padding: 1px 6px; border-bottom: 1px solid var(--border); font-weight: 600; white-space: nowrap;
+    text-align: right; font-size: calc(9px * var(--fs-scale)); color: var(--muted);
+    padding: 1px 4px; border-bottom: 1px solid var(--border); font-weight: 600; white-space: nowrap;
   }
-  table.cand-tbl th:first-child, table.cand-tbl td:first-child { text-align: left; width: 42px; }
+  table.cand-tbl th:first-child, table.cand-tbl td:first-child { text-align: left; width: 34px; }
   table.cand-tbl td {
-    text-align: right; padding: 1.5px 6px; font-size: calc(11.2px * var(--fs-scale));
+    text-align: right; padding: 1.5px 4px; font-size: calc(11px * var(--fs-scale));
     font-weight: 700; font-variant-numeric: tabular-nums; border-bottom: 1px solid rgba(255,255,255,0.04);
     white-space: nowrap;
   }
@@ -310,19 +307,19 @@
   }
 
   /* === Project 2 總經雷達右上角並排方塊 === */
-  .top-cards-row { display: flex; align-items: stretch; gap: 8px; min-width: 0; }
+  .top-cards-row { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
   .top-cards-row .tactical-card { flex: 1; min-width: 0; }
   .macro-card {
     display: flex; flex-direction: column; justify-content: center; gap: 3px;
-    min-width: 220px; max-width: 268px; flex-shrink: 0;
-    padding: 6px 14px; border-radius: 6px; text-decoration: none;
+    min-width: 192px; max-width: 235px; flex-shrink: 0;
+    padding: 6px 10px; border-radius: 6px; text-decoration: none;
     background: var(--panel); border: 1px solid #475569; border-left: 5px solid #64748b;
     color: #e2e8f0; cursor: pointer; transition: transform 0.15s ease, filter 0.2s ease;
   }
   .macro-card:hover { transform: translateY(-1px); filter: brightness(1.14); }
-  .macro-l1 { font-size: calc(13px * var(--fs-scale)); font-weight: 900; line-height: 1.24; white-space: nowrap; }
-  .macro-l2 { font-size: calc(11px * var(--fs-scale)); font-weight: 700; color: #e2e8f0; white-space: nowrap; }
-  .macro-sub { font-size: calc(9.5px * var(--fs-scale)); color: var(--muted); white-space: nowrap; }
+  .macro-l1 { font-size: calc(12.2px * var(--fs-scale)); font-weight: 900; line-height: 1.24; white-space: nowrap; }
+  .macro-l2 { font-size: calc(10.5px * var(--fs-scale)); font-weight: 700; color: #e2e8f0; white-space: nowrap; }
+  .macro-sub { font-size: calc(9.2px * var(--fs-scale)); color: var(--muted); white-space: nowrap; }
   .macro-GREEN { border-color: rgba(34,197,94,0.45); border-left: 5px solid #22c55e; background: rgba(34,197,94,0.08); }
   .macro-GREEN .macro-l1 { color: #4ade80; }
   .macro-BULL_C3 { border-color: rgba(6,182,212,0.65); border-left: 5px solid #06b6d4; background: rgba(6,182,212,0.12); }
@@ -1926,7 +1923,6 @@ function renderTactical() {
   const dir     = showCycle ? d.c_dir      : d.d_dir;
   let   lbl     = showCycle ? d.c_lbl      : d.d_lbl;
 
-  /* === 上方 5 格一律顯示選中當日最新數據（d_*），與底部狀態列同步；基準日改於分析彈窗比對 === */
   const tmfN  = d.d_tmf;
   const tmf2  = d.d_tmf2d;
   const fbuy  = d.d_fbuy;
@@ -1935,7 +1931,6 @@ function renderTactical() {
   const foi   = d.d_foi;
   const piv   = d.d_piv;
 
-  /* 濾網提示仍依左側訊號所使用的進場基準狀態判定 */
   const sigTmfN = showCycle ? d.e_tmf : d.d_tmf;
   const sigTmf2 = showCycle ? d.e_tmf2d : d.d_tmf2d;
   const sigFbuy = showCycle ? d.e_fbuy : d.d_fbuy;
@@ -2117,7 +2112,30 @@ function renderKline() {
   const win = cyc.dates.map(dt => klineByDate[dt]).filter(Boolean);
   if (win.length === 0) return;
 
-  const xs = win.map(x => x.d.slice(5) + " " + x.wd);
+  const isMon = (curAcct === "MON");
+  // 以完整日期 (YYYY-MM-DD) 作為唯一 X 軸鍵值，避免月選跨月同日時座標碰撞
+  const xs = win.map(x => x.d);
+
+  // 建立顯示用 X 軸標籤：週選顯示「12-17 (四)」；月選精簡為「17(四)」且依根數動態間隔顯示防擠
+  const fmtMonLabel = (x) => String(parseInt(x.d.slice(8), 10)) + String(x.wd || "").replace(/\s+/g, "");
+  const step = !isMon ? 1 : (win.length <= 10 ? 1 : (win.length <= 16 ? 2 : 3));
+  const tickvals = [];
+  const ticktext = [];
+  let lastTickIdx = -99;
+  for (let i = 0; i < win.length; i++) {
+    if (i % step === 0) {
+      tickvals.push(win[i].d);
+      ticktext.push(isMon ? fmtMonLabel(win[i]) : (win[i].d.slice(5) + " " + win[i].wd));
+      lastTickIdx = i;
+    }
+  }
+  // 月選最後一根最新交易日若與前一個刻度間距足夠，自動補顯，方便對照當日位置
+  if (isMon && (win.length - 1 - lastTickIdx) >= Math.max(2, step)) {
+    const lastW = win[win.length - 1];
+    tickvals.push(lastW.d);
+    ticktext.push(fmtMonLabel(lastW));
+  }
+
   const hoverTexts = win.map(x => {
     const expStr = x.exp_tag === "QUARTERLY" ? " <b style='color:#fcd34d'>[★季結算日]</b>" : (x.exp_tag === "MONTHLY" ? " <b style='color:#fca5a5'>[●月結算日]</b>" : "");
     return `<b>${x.d} ${x.wd}</b>${expStr}<br>開:${x.o.toLocaleString()} 高:${x.h.toLocaleString()}<br>低:${x.l.toLocaleString()} 收:${x.c.toLocaleString()} (${x.chg>=0?"+":""}${x.chg} / ${x.chg_pct}%)<br>ATM IV: ${x.iv ?? "-"}%`;
@@ -2144,7 +2162,6 @@ function renderKline() {
     }
   }
 
-  const curLabel = d.d.slice(5) + " " + d.wd;
   const trace = {
     type: "candlestick",
     x: xs, open: win.map(x => x.o), high: win.map(x => x.h), low: win.map(x => x.l), close: win.map(x => x.c),
@@ -2154,17 +2171,18 @@ function renderKline() {
   };
   const marker = {
     type: "scatter", mode: "markers",
-    x: [curLabel], y: [d.hi + Math.max(30, (maxH - minL) * 0.055)],
+    x: [d.d], y: [d.hi + Math.max(30, (maxH - minL) * 0.055)],
     marker: { symbol: "triangle-down", size: 12, color: "#facc15" },
     hoverinfo: "skip",
   };
 
   const layout = {
     paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-    margin: { l: 64, r: 22, t: 32, b: 30 },
+    margin: { l: 56, r: 12, t: 28, b: 28 },
     showlegend: false,
     xaxis: {
       type: "category", rangeslider: { visible: false },
+      tickmode: "array", tickvals: tickvals, ticktext: ticktext,
       tickangle: 0, tickfont: { color: "#cbd5e1", size: 11.5 }, gridcolor: "rgba(255,255,255,0.06)",
     },
     yaxis: {
@@ -2181,7 +2199,7 @@ function renderKline() {
   el.on("plotly_click", (ev) => {
     if (!ev.points || !ev.points.length) return;
     const pt = ev.points[0];
-    const clickedBar = win.find(w => (w.d.slice(5) + " " + w.wd) === pt.x) || win[pt.pointIndex];
+    const clickedBar = win.find(w => w.d === pt.x) || win[pt.pointIndex];
     if (clickedBar && dayIdxByDate[clickedBar.d] !== undefined) {
       curIdx = dayIdxByDate[clickedBar.d];
       renderAll();
@@ -2189,10 +2207,6 @@ function renderKline() {
   });
 }
 
-// ==============================================================================
-// 【目的】修正「當日 ΔOI 增減」模式之 Call 配色（改為紫色 #a855f7，消除偏橘/咖啡錯覺）
-// 【用途】直接替換 Taiex-radar/index.html 內的 renderOI() 函式區塊
-// ==============================================================================
 function renderOI() {
   if (!DATA) return;
   const d = DATA.days[curIdx];
